@@ -90,13 +90,13 @@ where $`c = (L, r, j)`$ is a cell with level $`L`$, rung $`r`$ and complexity st
 
 ## 📥 Install
 
-pipekit-evaluate is not on PyPI, and neither is pipekit-ops, which it needs, so install both from GitHub. It brings in pipekit-ops, NumPy and SciPy (no module of the package imports NumPy or SciPy yet), and needs Python 3.12 or newer.
+pipekit-evaluate is not on PyPI, and neither is pipekit-ops, which it needs, so install both from GitHub. It brings in pipekit-ops and NumPy (no module of the package imports NumPy yet), and needs Python 3.12 or newer.
 
 ```bash
 pip install "pipekit-ops @ git+https://github.com/jejjohnson/pipekit.git#subdirectory=packages/pipekit-ops" "pipekit-evaluate @ git+https://github.com/jejjohnson/pipekit.git#subdirectory=packages/pipekit-evaluate"
 ```
 
-Three extras add the rest: `cycle` brings in pipekit-cycle, to build or type-check a `Task` against the concrete `ForwardModel` and `ObservationOperator`; `xskill` brings in xskillscore and `proper` brings in properscoring, for scorers written around their metrics, since this package imports nothing from either. `EvaluationReport.to_pandas` needs pandas, which no extra installs. A project that depends on pipekit-evaluate tells uv where each pipekit package lives, because none of them is on PyPI, and pins them all to one release tag (a tag names one commit of the whole workspace, so one tag serves every package):
+One extra adds the rest: `cycle` brings in pipekit-cycle, to build or type-check a `Task` against the concrete `ForwardModel` and `ObservationOperator`. A scorer computes no formula of its own, so no metric library is an extra. `EvaluationReport.to_pandas` needs pandas, which no extra installs. A project that depends on pipekit-evaluate tells uv where each pipekit package lives, because none of them is on PyPI, and pins them all to one release tag (a tag names one commit of the whole workspace, so one tag serves every package):
 
 ```toml
 [project]
@@ -234,8 +234,6 @@ pipekit-evaluate is a package of the pipekit [uv workspace](https://docs.astral.
 | The content hash (`sha256_hex`, `stable_json`) | [`pipekit-ops`](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-ops) |
 | The simulator and observation operator of a `Task` (the `cycle` extra) | [`pipekit-cycle`](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-cycle) |
 | The metrics a scorer wraps | [`xrops.metrics`](https://github.com/jejjohnson/geotoolz/tree/main/packages/xrtoolz-ops) and [`geotoolz`](https://github.com/jejjohnson/geotoolz) |
-| Gridded and ensemble verification (the `xskill` extra) | [`xskillscore`](https://github.com/xarray-contrib/xskillscore) |
-| Proper scores such as CRPS (the `proper` extra) | [`properscoring`](https://github.com/properscoring/properscoring) |
 
 Dependencies point one way: pipekit-evaluate imports pipekit-ops, and pipekit-cycle only for type checking, and the carrier libraries whose metrics it wraps do not import it. No package of the stack imports pipekit-evaluate on its `main` today; the GeoStack's report notebooks 14, 15 and 17 do, for the benchmark and scoring areas.
 

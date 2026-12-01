@@ -174,8 +174,8 @@ top-level `pyproject.toml` only configures `[tool.uv.workspace]`.
   are gated behind optional extras (`[dvc]`, `[hydra]`, `[metaflow]`,
   `[s3]`, plus `[mlflow]` and `[wandb]`, which pin the libraries but
   ship no adapter yet).
-- `pipekit-evaluate` depends on `pipekit-ops`, NumPy and SciPy;
-  `[cycle]`, `[xskill]` and `[proper]` are optional.
+- `pipekit-evaluate` depends on `pipekit-ops` and NumPy; `[cycle]` is
+  optional.
 - `pipekit-train` depends on `pipekit-ops` only; backend tools
   (Equinox+Optax, NumPyro, BlackJAX, Keras 3), pipekit-cycle,
   pipekit-experiment and the zarr caches are gated behind optional

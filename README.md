@@ -104,7 +104,7 @@ pip install \
   "pipekit-array[numpy] @ git+https://github.com/jejjohnson/pipekit.git@pipekit-array-v0.3.1#subdirectory=packages/pipekit-array"
 ```
 
-pipekit-ops depends on nothing. pipekit-array, pipekit-cycle, pipekit-train and pipekit-experiment depend on pipekit-ops alone, pipekit-evaluate adds NumPy and SciPy, and pipekit-jax adds pipekit-cycle, JAX, Equinox and jaxtyping. Everything else is an extra of the package that uses it, listed in each package's README and in [the installation guide](https://jejjohnson.github.io/pipekit/installation/). The `pipekit` umbrella installs all seven and holds no code, so a library should depend on the package it imports, usually pipekit-ops.
+pipekit-ops depends on nothing. pipekit-array, pipekit-cycle, pipekit-train and pipekit-experiment depend on pipekit-ops alone, pipekit-evaluate adds NumPy, and pipekit-jax adds pipekit-cycle, JAX, Equinox and jaxtyping. Everything else is an extra of the package that uses it, listed in each package's README and in [the installation guide](https://jejjohnson.github.io/pipekit/installation/). The `pipekit` umbrella installs all seven and holds no code, so a library should depend on the package it imports, usually pipekit-ops.
 
 The packages ask for each other by name, and uv cannot find those names on PyPI, so a project that uses them names each one in `[tool.uv.sources]`, all on the same tag (uv treats two tags of one repository as two sources):
 
