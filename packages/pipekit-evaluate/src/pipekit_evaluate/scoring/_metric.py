@@ -50,13 +50,6 @@ class MetricScorer:
     what the metric declares, then the default of a point-wise field score
     for validation and final evaluation.
 
-    A tag the caller leaves out is the metric's own, read with
-    :func:`tags_of`, so a metric that declares ``lens = "probabilistic"``
-    (as the ``xrops.metrics`` ensemble operators do) gives a probabilistic
-    scorer without being told. The order is: what the caller passes, then
-    what the metric declares, then the default of a point-wise field score
-    for validation and final evaluation.
-
     The result becomes ``{name: float}``:
 
     * a Dataset-like result (one with ``data_vars``) gives one entry per
