@@ -19,9 +19,21 @@ class Estimate(Protocol):
     1, :meth:`sample` is the required posterior surface and
     :meth:`log_prob` is optional.
 
+    The draws of :meth:`sample` are stacked on the leading axis, shape
+    ``(n, *point_shape)``, which is ``member_axis=0``, the default of every
+    ensemble score in ``diagnostix.skill`` (``crps``, ``energy_score``,
+    ``coverage``, ``rank_histogram``, ``spread_skill``). An estimate whose
+    point is an xarray carrier puts the draws on a new dim named
+    ``"member"``, the default ``ensemble_dim`` of ``xrops.metrics``. A
+    probabilistic scorer can then hand the draws straight to the metric
+    (``from_estimate=lambda e: e.sample(100)``); a draw axis anywhere else
+    would make an ensemble score average over the wrong axis and still
+    return a number.
+
     Members:
         point(): Best point estimate (mean / MAP / MLE), or ``None``.
-        sample(n, key): ``n`` posterior draws, or ``None`` if point-only.
+        sample(n, key): ``n`` posterior draws on the leading axis (or a
+            ``"member"`` dim), or ``None`` if point-only.
         log_prob(theta): Optional posterior log-density at ``theta``.
     """
 

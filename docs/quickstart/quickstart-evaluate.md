@@ -37,7 +37,7 @@ scorer = pev.MetricScorer(CRPS("t"), from_estimate=lambda e: e.sample(100))
 scorer.lens  # Lens.PROBABILISTIC, from CRPS.lens
 ```
 
-Handed an `Estimate` as the prediction or the reference, a `MetricScorer` passes the metric the estimate's point by default. A probabilistic scorer refuses that, because a point would drop the uncertainty it is meant to score, so we say what to take with `from_estimate=` (for example `lambda e: e.sample(100)`); an estimate whose `point()` returns `None` is refused too. Because the values become Python floats, a `MetricScorer` is never differentiable; a scorer meant for use as a loss implements `Scorer` itself.
+Handed an `Estimate` as the prediction or the reference, a `MetricScorer` passes the metric the estimate's point by default. A probabilistic scorer refuses that, because a point would drop the uncertainty it is meant to score, so we say what to take with `from_estimate=` (for example `lambda e: e.sample(100)`). An `Estimate` stacks its draws on the leading axis (a `"member"` dim for an xarray carrier), the member axis that the ensemble scores of `diagnostix.skill` and `xrops.metrics` take by default; an estimate whose `point()` returns `None` is refused too. Because the values become Python floats, a `MetricScorer` is never differentiable; a scorer meant for use as a loss implements `Scorer` itself.
 
 `references=` names the reference sources a scorer is run against in the benchmark ladder, as members of `ReferenceSource` or their string values. Without it a scorer is run against each cell's primary reference only (`scores_against`), so a scorer written for an oracle's posterior is never handed the raw truth because a rung gained a further reference.
 
