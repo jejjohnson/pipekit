@@ -859,3 +859,32 @@ def test_array_dataset_rejects_mismatched_rows() -> None:
 
     with pytest.raises(ValueError, match="leading axis"):
         ArrayDataset(np.zeros((3, 2)), np.zeros(4))
+
+
+def test_array_dataset_batches_cover_each_row_once_per_epoch_and_resume() -> None:
+    import numpy as np
+    from pipekit_train import ArrayDataset
+
+    ds = ArrayDataset(np.arange(10.0), np.arange(10.0))
+    batches = ds.build_batch_iter(4, seed=3)
+    assert batches is not None
+    first_epoch = [next(batches)[0] for _ in range(2)]  # 10 // 4: two full batches
+    seen = np.concatenate(first_epoch)
+    assert len(set(seen.tolist())) == 8  # no row twice; the remainder is dropped
+    state = batches.get_state()
+    after = next(batches)[0]
+    resumed = ds.build_batch_iter(4, seed=3)
+    assert resumed is not None
+    resumed.set_state(state)
+    assert np.array_equal(next(resumed)[0], after)
+    again = ds.build_batch_iter(4, seed=3)
+    assert again is not None
+    assert np.array_equal(next(again)[0], first_epoch[0])  # the seed fixes the order
+
+
+def test_array_dataset_batches_need_enough_rows() -> None:
+    import numpy as np
+    from pipekit_train import ArrayDataset
+
+    with pytest.raises(ValueError, match="batch_size"):
+        ArrayDataset(np.zeros(3), np.zeros(3)).build_batch_iter(4, seed=0)
