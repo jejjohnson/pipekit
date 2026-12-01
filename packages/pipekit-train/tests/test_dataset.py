@@ -830,7 +830,6 @@ def test_cached_dataset_invalidate_via_fsspec_memory_filesystem():
 
 def test_array_dataset_rows_length_and_hash() -> None:
     import numpy as np
-
     from pipekit_train import ArrayDataset
 
     xs, ys = np.arange(12.0).reshape(4, 3), np.arange(4.0)
@@ -846,7 +845,6 @@ def test_array_dataset_rows_length_and_hash() -> None:
 
 def test_array_dataset_takes_a_pytree() -> None:
     import numpy as np
-
     from pipekit_train import ArrayDataset
 
     pytest.importorskip("jax")
@@ -857,7 +855,6 @@ def test_array_dataset_takes_a_pytree() -> None:
 
 def test_array_dataset_rejects_mismatched_rows() -> None:
     import numpy as np
-
     from pipekit_train import ArrayDataset
 
     with pytest.raises(ValueError, match="leading axis"):

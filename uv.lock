@@ -3977,7 +3977,7 @@ requires-dist = [
 
 [[package]]
 name = "pipekit-array"
-version = "0.3.1"
+version = "0.3.3"
 source = { editable = "packages/pipekit-array" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -4049,7 +4049,7 @@ provides-extras = ["array"]
 
 [[package]]
 name = "pipekit-evaluate"
-version = "0.3.1"
+version = "0.4.1"
 source = { editable = "packages/pipekit-evaluate" }
 dependencies = [
     { name = "numpy" },
