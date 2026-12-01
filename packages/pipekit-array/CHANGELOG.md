@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.2...pipekit-array-v0.3.3) (2026-12-01)
+
+
+### Features
+
+* **pipekit-array:** add observed_order and assert_order ([#359](https://github.com/jejjohnson/pipekit/issues/359)) ([10c11cb](https://github.com/jejjohnson/pipekit/commit/10c11cb420b44eaa9ae6d4ac92fc55dd14a157aa)), closes [#301](https://github.com/jejjohnson/pipekit/issues/301)
+* **pipekit-array:** add taylor_slopes and assert_taylor ([#358](https://github.com/jejjohnson/pipekit/issues/358)) ([5fb2a9f](https://github.com/jejjohnson/pipekit/commit/5fb2a9f73be8b3ad499d4dc17aa71d31063ede4b)), closes [#299](https://github.com/jejjohnson/pipekit/issues/299)
+
 ## [0.3.2](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.1...pipekit-array-v0.3.2) (2026-12-01)
 
 
