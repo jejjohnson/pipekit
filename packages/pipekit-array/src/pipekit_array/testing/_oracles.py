@@ -1,14 +1,16 @@
-"""Comparisons with a reference: an oracle, the adjoint of a linear map, and
-the structure of a function (equivariance and idempotence).
+"""Comparisons with a reference: an oracle, the adjoint of a linear map, the
+structure of a function (equivariance and idempotence), and the order of
+convergence of a scheme.
 
-From functax (``tests/_harness.py``), by way of radiomax and diagnostix, and
-from sesmax-ocean (``tests/swm/test_shift.py``).
+From functax (``tests/_harness.py``), by way of radiomax and diagnostix, from
+sesmax-ocean (``tests/swm/test_shift.py``), and from the design prototype of
+sesmax-testing.
 """
 
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
@@ -20,8 +22,10 @@ __all__ = [
     "assert_equivariant",
     "assert_idempotent",
     "assert_matches_oracle",
+    "assert_order",
     "equivariance_error",
     "idempotence_error",
+    "observed_order",
     "oracle_error",
 ]
 
@@ -343,6 +347,76 @@ def idempotence_error(fn: Callable[[Any], Any], x: Any) -> float:
     return _relative(*_idempotence(fn, x))
 
 
+def assert_order(
+    errors: Sequence[float],
+    expected: float,
+    *,
+    ratio: float = 2.0,
+    atol: float = 0.2,
+    at_least: bool = True,
+) -> None:
+    """Assert a scheme converges with order ``expected`` under refinement.
+
+    For a scheme of order p the error at spacing Δ is e(Δ) = C Δᵖ + O(Δᵖ⁺¹), so
+    the observed order between levels l and l + 1, refined by ``ratio``, is
+
+        pₗ = log(eₗ / eₗ₊₁) / log(ratio).
+
+    It approaches p from the coarse end and is spoiled by round-off at the fine
+    end, so the check reads the last order and the caller chooses the levels.
+    With ``at_least`` an order above ``expected`` passes, as it does for a
+    scheme that is better than its nominal order on a smooth problem.
+
+    Args:
+        errors: The L errors, from the coarsest level to the finest.
+        expected: The order p of the scheme.
+        ratio: The refinement ratio r between neighbouring levels, above 1.
+        atol: The tolerance of the last order.
+        at_least: Whether an order above ``expected + atol`` passes.
+
+    Raises:
+        AssertionError: If there are fewer than two errors, an error is 0 or
+            not finite (the message names its level), or the last order is out
+            of tolerance; the message gives every order.
+
+    Example:
+        >>> assert_order([1e-2, 2.5e-3, 6.25e-4], expected=2)
+    """
+    orders = _orders(errors, ratio)
+    last = float(orders[-1])
+    low = expected - atol
+    if not (last >= low if at_least else abs(last - expected) <= atol):
+        bound = f">= {low:g}" if at_least else f"{expected:g} +- {atol:g}"
+        raise AssertionError(
+            f"order test failed: the last observed order is {last:.3f}, not "
+            f"{bound}; the orders are {np.array2string(orders, precision=3)}"
+        )
+
+
+def observed_order(errors: Sequence[float], *, ratio: float = 2.0) -> np.ndarray:
+    """The observed orders pₗ = log(eₗ / eₗ₊₁) / log(ratio) of a refinement.
+
+    The measurement behind `assert_order`: for L errors at spacings Δ, Δ/r, …,
+    the L - 1 orders between neighbouring levels.
+
+    Args:
+        errors: The L errors, from the coarsest level to the finest.
+        ratio: The refinement ratio r between neighbouring levels, above 1.
+
+    Returns:
+        The L - 1 observed orders.
+
+    Raises:
+        AssertionError: If there are fewer than two errors, or an error is 0 or
+            not finite; the message names its level.
+
+    Example:
+        >>> observed_order([1e-2, 2.5e-3, 6.25e-4])
+        array([2., 2.])
+    """
+    return _orders(errors, ratio)
+
+
 def _entry_errors(actual: np.ndarray, expected: np.ndarray) -> np.ndarray:
     """|actual - expected| per entry, 0 where both are NaN or equal, else ∞ for NaN."""
     # e = |a - b|; a NaN on one side only counts as an infinite error
@@ -398,6 +472,22 @@ def _idempotence(fn: Callable[[Any], Any], x: Any) -> tuple[float, float]:
     """max |B(B(x)) - B(x)| and max |B(x)|."""
     once = fn(x)
     return _relative_difference(fn(once), once, once)
+
+
+def _orders(errors: Sequence[float], ratio: float) -> np.ndarray:
+    """log(eₗ / eₗ₊₁) / log(ratio), after checking every error is usable."""
+    values = np.asarray(errors, dtype=float)
+    if values.ndim != 1 or values.size < 2:
+        raise AssertionError(f"the order needs two errors or more, not {errors!r}")
+    if not ratio > 1.0:
+        raise AssertionError(f"the refinement ratio must exceed 1, not {ratio}")
+    for level, error in enumerate(values):
+        if not (np.isfinite(error) and error > 0.0):
+            raise AssertionError(
+                f"the error at level {level} is {float(error)!r}; an order needs "
+                f"positive, finite errors"
+            )
+    return -np.diff(np.log(values)) / np.log(ratio)
 
 
 def _relative(error: float, scale: float) -> float:
