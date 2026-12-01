@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.1...pipekit-array-v0.3.2) (2026-12-01)
+
+
+### Features
+
+* **pipekit-array:** add assert_invariant, assert_equivariant and assert_idempotent ([#341](https://github.com/jejjohnson/pipekit/issues/341)) ([84b70c2](https://github.com/jejjohnson/pipekit/commit/84b70c2b6e2d89600f7b64ca76ad6c15b758b22c)), closes [#300](https://github.com/jejjohnson/pipekit/issues/300)
+* **pipekit-array:** add the measurement behind each testing assertion ([#347](https://github.com/jejjohnson/pipekit/issues/347)) ([c8ad013](https://github.com/jejjohnson/pipekit/commit/c8ad0133bb4821476eb4519dac573348c6de774f)), closes [#302](https://github.com/jejjohnson/pipekit/issues/302)
+
 ## [0.3.1](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.0...pipekit-array-v0.3.1) (2026-11-26)
 
 
