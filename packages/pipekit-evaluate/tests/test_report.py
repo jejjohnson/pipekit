@@ -358,3 +358,140 @@ def test_an_evaluate_entry_hashes_without_the_ladder_fields() -> None:
     # a ladder entry's cell and reference are part of its hash
     ladder = EvaluationReport((ReportEntry("m", "value", 1.0, cell="L4/r2/c0"),))
     assert ladder.content_hash != report.content_hash
+
+
+# --------------------------------------------------------------------------- #
+# Ranking the methods of a benchmark report
+# --------------------------------------------------------------------------- #
+
+
+def _ladder(
+    rows: dict[str, dict[str, float]], reference: str = "known_theta"
+) -> EvaluationReport:
+    """A report with one entry per (cell, scorer.metric) of ``rows``."""
+    return EvaluationReport(
+        tuple(
+            ReportEntry(
+                name.split(".")[0],
+                name.split(".")[1],
+                value,
+                cell=cell,
+                reference=reference,
+            )
+            for cell, scores in rows.items()
+            for name, value in scores.items()
+        )
+    )
+
+
+SCORES = {
+    "L4/r1/c0": {"rmse.value": 3.0, "bias.value": 0.5},
+    "L4/r3/c0": {"rmse.value": 1.0, "bias.value": -0.2},
+    "L4/r5/c0": {"rmse.value": 2.0, "bias.value": 0.1},
+}
+
+
+def test_rank_sorts_by_the_metric_and_numbers_the_rows() -> None:
+    pytest.importorskip("pandas")
+    frame = _ladder(SCORES).rank("rmse.value")
+    # The values below are what xrops.metrics.rank_methods(scores, by="rmse")
+    # returns for the same scores, plus the rank column.
+    assert list(frame.index) == ["L4/r3/c0", "L4/r5/c0", "L4/r1/c0"]
+    assert list(frame.columns) == ["rank", "rmse.value", "bias.value"]
+    assert list(frame["rank"]) == [1, 2, 3]
+    assert list(frame["rmse.value"]) == [1.0, 2.0, 3.0]
+    assert list(frame["bias.value"]) == [-0.2, 0.1, 0.5]
+    assert frame.index.name == "cell"
+
+
+def test_rank_descending_puts_the_highest_first() -> None:
+    pytest.importorskip("pandas")
+    frame = _ladder(SCORES).rank("rmse.value", ascending=False)
+    assert list(frame.index) == ["L4/r1/c0", "L4/r5/c0", "L4/r3/c0"]
+    assert list(frame["rank"]) == [1, 2, 3]
+
+
+def test_rank_breaks_a_tie_by_the_other_columns() -> None:
+    pytest.importorskip("pandas")
+    rows = {
+        "a": {"rmse.value": 1.0, "bias.value": 0.9},
+        "b": {"rmse.value": 1.0, "bias.value": 0.1},
+        "c": {"rmse.value": 0.5, "bias.value": 5.0},
+    }
+    frame = _ladder(rows).rank("rmse.value")
+    assert list(frame.index) == ["c", "b", "a"]
+    assert list(frame["rank"]) == [1, 2, 3]
+    # Descending reverses the tie-breaker too.
+    flipped = _ladder(rows).rank("rmse.value", ascending=False)
+    assert list(flipped.index) == ["a", "b", "c"]
+
+
+def test_rank_keeps_report_order_on_a_full_tie_and_gives_distinct_ranks() -> None:
+    pytest.importorskip("pandas")
+    rows = {
+        "x": {"rmse.value": 1.0},
+        "y": {"rmse.value": 1.0},
+        "z": {"rmse.value": 0.0},
+    }
+    frame = _ladder(rows).rank("rmse.value")
+    assert list(frame.index) == ["z", "x", "y"]
+    assert list(frame["rank"]) == [1, 2, 3]
+
+
+def test_rank_puts_a_nan_last_in_either_direction() -> None:
+    pytest.importorskip("pandas")
+    rows = {
+        "a": {"rmse.value": math.nan},
+        "b": {"rmse.value": 2.0},
+        "c": {"rmse.value": 1.0},
+    }
+    assert list(_ladder(rows).rank("rmse.value").index) == ["c", "b", "a"]
+    assert list(_ladder(rows).rank("rmse.value", ascending=False).index) == [
+        "b",
+        "c",
+        "a",
+    ]
+
+
+def test_rank_include_keeps_a_subset_and_adds_the_sort_key() -> None:
+    pytest.importorskip("pandas")
+    frame = _ladder(SCORES).rank("rmse.value", include=["bias.value"])
+    assert list(frame.columns) == ["rank", "rmse.value", "bias.value"]
+    only = _ladder(SCORES).rank("rmse.value", include=["rmse.value"])
+    assert list(only.columns) == ["rank", "rmse.value"]
+
+
+def test_rank_picks_one_reference() -> None:
+    pytest.importorskip("pandas")
+    report = EvaluationReport(
+        (
+            ReportEntry("rmse", "value", 1.0, cell="a", reference="known_theta"),
+            ReportEntry("rmse", "value", 9.0, cell="a", reference="oracle_posterior"),
+            ReportEntry("rmse", "value", 2.0, cell="b", reference="known_theta"),
+            ReportEntry("rmse", "value", 0.5, cell="b", reference="oracle_posterior"),
+        )
+    )
+    with pytest.raises(ValueError, match="two values"):
+        report.rank("rmse.value")
+    assert list(report.rank("rmse.value", reference="known_theta").index) == ["a", "b"]
+    assert list(report.rank("rmse.value", reference="oracle_posterior").index) == [
+        "b",
+        "a",
+    ]
+
+
+def test_rank_refuses_what_it_cannot_rank(report: EvaluationReport) -> None:
+    pytest.importorskip("pandas")
+    with pytest.raises(ValueError, match="name its cell"):
+        report.rank("rmse.value")
+    ladder = _ladder(SCORES)
+    with pytest.raises(ValueError, match="sort key"):
+        ladder.rank("nope.value")
+    with pytest.raises(ValueError, match="unknown metrics"):
+        ladder.rank("rmse.value", include=["nope.value"])
+
+
+def test_rank_names_the_missing_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "pandas", None)
+    with pytest.raises(ImportError, match="needs pandas"):
+        _ladder(SCORES).rank("rmse.value")
