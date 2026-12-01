@@ -823,3 +823,68 @@ def test_cached_dataset_invalidate_via_fsspec_memory_filesystem():
     assert cached._materialised()
     cached.invalidate()
     assert not cached._materialised()
+
+
+# --- ArrayDataset -----------------------------------------------------------
+
+
+def test_array_dataset_rows_length_and_hash() -> None:
+    import numpy as np
+    from pipekit_train import ArrayDataset
+
+    xs, ys = np.arange(12.0).reshape(4, 3), np.arange(4.0)
+    ds = ArrayDataset(xs, ys)
+    assert len(ds) == 4
+    x, y = ds[2]
+    assert x.tolist() == [6.0, 7.0, 8.0] and y == 2.0
+    assert [float(y) for _, y in ds] == [0.0, 1.0, 2.0, 3.0]
+    assert ds.content_hash() == ArrayDataset(xs.copy(), ys.copy()).content_hash()
+    assert ds.content_hash() != ArrayDataset(xs, ys + 1).content_hash()
+    assert ds.content_hash() != ds.with_split("val").content_hash()
+
+
+def test_array_dataset_takes_a_pytree() -> None:
+    import numpy as np
+    from pipekit_train import ArrayDataset
+
+    pytest.importorskip("jax")
+    ds = ArrayDataset({"u": np.zeros((3, 2)), "m": np.ones((3, 2))}, np.zeros(3))
+    x, _ = ds[1]
+    assert set(x) == {"u", "m"} and x["m"].shape == (2,)
+
+
+def test_array_dataset_rejects_mismatched_rows() -> None:
+    import numpy as np
+    from pipekit_train import ArrayDataset
+
+    with pytest.raises(ValueError, match="leading axis"):
+        ArrayDataset(np.zeros((3, 2)), np.zeros(4))
+
+
+def test_array_dataset_batches_cover_each_row_once_per_epoch_and_resume() -> None:
+    import numpy as np
+    from pipekit_train import ArrayDataset
+
+    ds = ArrayDataset(np.arange(10.0), np.arange(10.0))
+    batches = ds.build_batch_iter(4, seed=3)
+    assert batches is not None
+    first_epoch = [next(batches)[0] for _ in range(2)]  # 10 // 4: two full batches
+    seen = np.concatenate(first_epoch)
+    assert len(set(seen.tolist())) == 8  # no row twice; the remainder is dropped
+    state = batches.get_state()
+    after = next(batches)[0]
+    resumed = ds.build_batch_iter(4, seed=3)
+    assert resumed is not None
+    resumed.set_state(state)
+    assert np.array_equal(next(resumed)[0], after)
+    again = ds.build_batch_iter(4, seed=3)
+    assert again is not None
+    assert np.array_equal(next(again)[0], first_epoch[0])  # the seed fixes the order
+
+
+def test_array_dataset_batches_need_enough_rows() -> None:
+    import numpy as np
+    from pipekit_train import ArrayDataset
+
+    with pytest.raises(ValueError, match="batch_size"):
+        ArrayDataset(np.zeros(3), np.zeros(3)).build_batch_iter(4, seed=0)

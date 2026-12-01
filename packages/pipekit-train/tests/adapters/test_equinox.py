@@ -1146,3 +1146,91 @@ def test_sample_based_kl_trains_through_the_synthesised_task():
     assert abs(float(trained.module.loc)) < 0.5
     assert abs(float(trained.module.log_scale)) < 0.5
     assert artifact.backend_info["final_metrics"]["kl"] < 0.5
+
+
+# --- Pytree samples, ArrayDataset and History --------------------------------
+
+
+class _Pair(eqx.Module):
+    """A pytree sample: the input and a weight that the task reads apart."""
+
+    x: jax.Array
+    w: jax.Array
+
+
+class _WeightedTask:
+    """Weighted squared error on a `_Pair` input, written per batch."""
+
+    def loss_fn(self, model: Any, batch: Any, key: Any) -> Any:
+        del key
+        pair, y = batch
+        pred = jax.vmap(model)(pair.x)
+        loss = jnp.mean(pair.w * (pred - y) ** 2)
+        return loss, {"loss": loss}
+
+
+def _pytree_samples(n: int = 32) -> tuple[_Pair, np.ndarray]:
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(n, 1)).astype(np.float32)
+    ys = 2.0 * xs + 1.0
+    return _Pair(x=jnp.asarray(xs), w=jnp.ones((n, 1))), ys
+
+
+@pytest.mark.parametrize("kind", ["streaming", "indexable"])
+def test_pytree_samples_train(kind: str) -> None:
+    from pipekit_train import ArrayDataset, History
+
+    inputs, targets = _pytree_samples()
+    if kind == "indexable":
+        dataset: Any = ArrayDataset(inputs, targets)
+    else:
+        rows = [
+            (_Pair(x=inputs.x[i], w=inputs.w[i]), targets[i])
+            for i in range(len(targets))
+        ]
+        dataset = IterableDataset(source=rows, content_hash="pytree")
+    history = History()
+    model = eqx.nn.Linear(1, 1, key=jax.random.key(0))
+    TrainingLoop(
+        model_op=EquinoxModelOp(model),
+        dataset=dataset,
+        # 12 validation rows: one full batch of 8 and a short one of 4
+        val_dataset=ArrayDataset(
+            _Pair(x=inputs.x[:12], w=inputs.w[:12]), targets[:12], split="val"
+        ),
+        task=_WeightedTask(),
+        optimizer_config={"name": "adam", "lr": 5e-2},
+        max_steps=60,
+        batch_size=8,
+        eval_every_n_steps=30,
+        callbacks=(history,),
+    ).run()
+
+    steps, losses = history.series("loss")
+    assert steps == list(range(1, 61))
+    assert losses[-1] < 0.1 * losses[0]
+    assert history.series("loss", split="eval")[0] == [30, 60]
+
+
+def test_history_records_eval_and_resets_on_a_rerun() -> None:
+    from pipekit_train import ArrayDataset, History
+
+    rng = np.random.default_rng(1)
+    xs = rng.uniform(-1.0, 1.0, size=(16, 1)).astype(np.float32)
+    data = ArrayDataset(xs, 2.0 * xs)
+    history = History()
+    loop = TrainingLoop(
+        model_op=EquinoxModelOp(eqx.nn.Linear(1, 1, key=jax.random.key(0))),
+        dataset=data,
+        val_dataset=data.with_split("val"),
+        loss=MSE(),
+        max_steps=6,
+        batch_size=4,
+        eval_every_n_steps=3,
+        callbacks=(history,),
+    )
+    loop.run()
+    loop.run()
+
+    assert len(history.train) == 6
+    assert history.series("mse", split="eval")[0] == [3, 6]

@@ -8,6 +8,7 @@ split, and `hash_config` is the content hash of a dataset's configuration.
 from __future__ import annotations
 
 from pipekit_train.data._datasets import (
+    ArrayDataset,
     CachedDataset,
     IterableDataset,
     SimulationDataset,
@@ -18,6 +19,7 @@ from pipekit_train.data._datasets import (
 
 
 __all__ = [
+    "ArrayDataset",
     "CachedDataset",
     "IterableDataset",
     "SimulationDataset",

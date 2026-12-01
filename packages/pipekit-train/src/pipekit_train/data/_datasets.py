@@ -235,6 +235,193 @@ class IterableDataset(TrainingDataset):
         }
 
 
+def _leaves(tree: Any) -> list[Any]:
+    """The array leaves of ``tree``: itself when it is an array, else its leaves."""
+    if hasattr(tree, "shape"):
+        return [tree]
+    import jax  # a pytree of arrays that is not one array means JAX is installed
+
+    return jax.tree.leaves(tree)
+
+
+def _take(tree: Any, index: int) -> Any:
+    """Row ``index`` of every leaf of ``tree``."""
+    if hasattr(tree, "shape"):
+        return tree[index]
+    import jax
+
+    return jax.tree.map(lambda leaf: leaf[index], tree)
+
+
+class _ArrayBatches:
+    """Shuffled batches of an `ArrayDataset`, each taken with one index per leaf.
+
+    Each epoch draws a permutation from ``(seed, epoch)`` and slices it into
+    ``batch_size`` rows, dropping the remainder, so a batch costs one fancy
+    index per array rather than one Python call per row. The position is
+    ``{"epoch", "batch"}``, which the training loop saves and restores like a
+    Grain iterator's state.
+    """
+
+    def __init__(self, dataset: ArrayDataset, batch_size: int, seed: int) -> None:
+        self._dataset = dataset
+        self._batch_size = batch_size
+        self._seed = seed
+        self._per_epoch = len(dataset) // batch_size
+        self._epoch = 0
+        self._batch = 0
+        self._order = self._permutation(0)
+
+    def _permutation(self, epoch: int) -> Any:
+        import numpy as np
+
+        return np.random.default_rng((self._seed, epoch)).permutation(
+            len(self._dataset)
+        )
+
+    def __iter__(self) -> _ArrayBatches:
+        return self
+
+    def __next__(self) -> tuple[Any, Any]:
+        if self._batch == self._per_epoch:
+            self._epoch += 1
+            self._batch = 0
+            self._order = self._permutation(self._epoch)
+        start = self._batch * self._batch_size
+        rows = self._order[start : start + self._batch_size]
+        self._batch += 1
+        return self._dataset.rows(rows)
+
+    def get_state(self) -> dict[str, int]:
+        return {"epoch": self._epoch, "batch": self._batch}
+
+    def set_state(self, state: dict[str, int]) -> None:
+        self._epoch = int(state["epoch"])
+        self._batch = int(state["batch"])
+        self._order = self._permutation(self._epoch)
+
+
+class ArrayDataset(TrainingDataset):
+    """In-memory samples as a dataset: row n of ``inputs`` and of ``targets``.
+
+        D = {(xₙ, yₙ)}ₙ₌₁ᴺ,   xₙ = inputs[n],   yₙ = targets[n]
+
+    The dataset for arrays already in memory: a table of features, a set of
+    simulated fields, or one trajectory (N = 1) for a full-batch parameter fit.
+    Each of ``inputs`` and ``targets`` is an array or any pytree of arrays (a
+    tuple, a dict, an ``eqx.Module``) whose leaves share the leading axis N.
+    The training loop draws its shuffled batches with one index per array
+    (``build_batch_iter``), not one Python call per row, and its content hash
+    is taken from the array bytes.
+
+    Args:
+        inputs: The inputs, leaves of shape ``(N, ...)``.
+        targets: The targets, leaves of shape ``(N, ...)``.
+        seed: PRNG seed (kept for the common dataset interface).
+        split: ``"train"`` (default), ``"val"`` or ``"test"``. The dataset does
+            not partition; pass the rows of one split.
+
+    Raises:
+        ValueError: If ``inputs`` and ``targets`` have no leaves, or their leaves
+            disagree on N.
+
+    Examples:
+        >>> import numpy as np
+        >>> from pipekit_train import ArrayDataset
+        >>> ds = ArrayDataset(np.arange(6.0).reshape(3, 2), np.arange(3.0))
+        >>> len(ds), ds[1]
+        (3, (array([2., 3.]), np.float64(1.0)))
+        >>> same = ArrayDataset(np.arange(6.0).reshape(3, 2), np.arange(3.0))
+        >>> ds.content_hash() == same.content_hash()
+        True
+    """
+
+    forbid_in_yaml: ClassVar[bool] = True
+    __config_mixin_auto__ = False
+
+    def __init__(
+        self,
+        inputs: Any,
+        targets: Any,
+        seed: int = 0,
+        split: Split = "train",
+    ) -> None:
+        super().__init__(seed=seed, split=split)
+        leaves = _leaves(inputs) + _leaves(targets)
+        if not leaves:
+            raise ValueError(
+                "ArrayDataset needs at least one array in inputs or targets."
+            )
+        sizes = {int(leaf.shape[0]) for leaf in leaves}
+        if len(sizes) != 1:
+            raise ValueError(
+                "ArrayDataset: every leaf of inputs and targets must share the "
+                f"leading axis N; got sizes {sorted(sizes)}."
+            )
+        self.inputs = inputs
+        self.targets = targets
+        self._n = sizes.pop()
+
+    def __len__(self) -> int:
+        return self._n
+
+    def __getitem__(self, index: int) -> tuple[Any, Any]:
+        return _take(self.inputs, index), _take(self.targets, index)
+
+    def __iter__(self) -> Iterator[tuple[Any, Any]]:
+        for index in range(self._n):
+            yield self[index]
+
+    def rows(self, indices: Any) -> tuple[Any, Any]:
+        """The rows at ``indices`` of the inputs and of the targets, as one batch."""
+        return _take(self.inputs, indices), _take(self.targets, indices)
+
+    def build_batch_iter(self, batch_size: int, seed: int) -> _ArrayBatches | None:
+        """Shuffled batches built with one index per array, for the training loop.
+
+        Declines (returns ``None``) when JAX runs several processes, so the
+        backend's process-sharded Grain path reads the dataset instead.
+
+        Raises:
+            ValueError: If the dataset holds fewer than ``batch_size`` rows.
+        """
+        try:
+            import jax
+
+            if jax.process_count() > 1:
+                return None
+        except ImportError:
+            pass
+        if self._n < batch_size:
+            raise ValueError(
+                f"ArrayDataset has {self._n} rows but batch_size={batch_size}."
+            )
+        return _ArrayBatches(self, batch_size, seed)
+
+    def content_hash(self) -> str:
+        import numpy as np
+
+        def digest(tree: Any) -> list[str]:
+            return [
+                f"{leaf.shape}|{leaf.dtype}|"
+                + sha256_hex(np.ascontiguousarray(np.asarray(leaf)).tobytes())
+                for leaf in _leaves(tree)
+            ]
+
+        return hash_config(
+            "ArrayDataset",
+            {
+                "inputs": digest(self.inputs),
+                "targets": digest(self.targets),
+                "seed": self.seed,
+                "split": self.split,
+            },
+        )
+
+    def get_config(self) -> dict[str, Any]:
+        return {"n_samples": self._n, "seed": self.seed, "split": self.split}
+
+
 class SimulationDataset(TrainingDataset):
     """Yields ``(parameters, simulator_output)`` pairs.
 
