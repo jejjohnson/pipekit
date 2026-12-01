@@ -249,14 +249,79 @@ class EvaluationReport:
         Raises:
             ImportError: If pandas is not installed.
         """
-        try:
-            pd = importlib.import_module("pandas")
-        except ImportError as err:
-            raise ImportError(
-                "EvaluationReport.to_pandas needs pandas; install it with "
-                "`pip install pandas`"
-            ) from err
+        pd = _import_pandas("EvaluationReport.to_pandas")
         return pd.DataFrame.from_records(self.to_records())
+
+    def rank(
+        self,
+        by: str,
+        *,
+        ascending: bool = True,
+        include: Sequence[str] | None = None,
+        reference: ReferenceSource | str | None = None,
+    ) -> Any:
+        """The methods of the report, ranked by one metric.
+
+        A method is a benchmark cell: the report's entries are grouped by
+        :attr:`ReportEntry.cell`, one row per cell in the order its first
+        entry appears, and one column per ``"<scorer>.<metric>"`` name.
+        Rows are sorted by ``by``, then by the remaining columns in the
+        order they are listed, as tie-breakers; a full tie keeps the
+        report's order. A NaN sorts last in either direction.
+
+        Args:
+            by: The metric to rank by, as ``"<scorer>.<metric>"``.
+            ascending: If ``True`` (the default), a lower value is better.
+            include: The metrics to keep, in this order; ``None`` keeps
+                every metric of the report. ``by`` is added first when it
+                is missing.
+            reference: Rank only the entries scored against this reference
+                source. A cell scored against two references has two values
+                for one metric, which is an error unless this picks one.
+
+        Returns:
+            A ``pandas.DataFrame`` indexed by cell, sorted best first, whose
+            first column ``rank`` counts from 1 down the sorted rows.
+
+        Raises:
+            ImportError: If pandas is not installed.
+            ValueError: If an entry has no cell, ``by`` or an ``include``
+                name is not a metric of the report, or a cell has two
+                values for one metric.
+        """
+        pd = _import_pandas("EvaluationReport.rank")
+        reference = None if reference is None else ReferenceSource(reference).value
+        entries = [e for e in self.entries if reference in (None, e.reference)]
+        if any(e.cell is None for e in entries):
+            raise ValueError(
+                "rank needs a benchmark report: every entry must name its "
+                "cell, and an evaluate() report has none"
+            )
+        columns = list(dict.fromkeys(f"{e.scorer}.{e.metric}" for e in entries))
+        if by not in columns:
+            raise ValueError(f"sort key {by!r} is not a metric of {columns}.")
+        keep = list(include) if include is not None else columns
+        unknown = [m for m in keep if m not in columns]
+        if unknown:
+            raise ValueError(f"include contains unknown metrics: {unknown}.")
+        if by not in keep:
+            keep = [by, *keep]
+        rows: dict[str, dict[str, float]] = {}
+        for e in entries:
+            name = f"{e.scorer}.{e.metric}"
+            row = rows.setdefault(str(e.cell), {})
+            if name in row:
+                raise ValueError(
+                    f"cell {e.cell!r} has two values for {name!r}; pass "
+                    "reference= to pick one reference source"
+                )
+            row[name] = e.value
+        frame = pd.DataFrame.from_dict(rows, orient="index", columns=keep)
+        frame.index.name = "cell"
+        sort_cols = [by, *[m for m in keep if m != by]]
+        frame = frame.sort_values(sort_cols, ascending=ascending, kind="stable")
+        frame.insert(0, "rank", range(1, len(frame) + 1))
+        return frame
 
 
 def evaluate(
@@ -305,6 +370,15 @@ def evaluate(
         dataset_ref=dataset_ref,
         config=config or {},
     )
+
+
+def _import_pandas(caller: str) -> Any:
+    try:
+        return importlib.import_module("pandas")
+    except ImportError as err:
+        raise ImportError(
+            f"{caller} needs pandas; install it with `pip install pandas`"
+        ) from err
 
 
 def _check_name(name: str) -> None:

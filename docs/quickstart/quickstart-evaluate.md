@@ -50,6 +50,12 @@ Handed an `Estimate` as the prediction or the reference, a `MetricScorer` passes
 - `content_hash` is a sha256 over the entries, `model_ref`, `dataset_ref` and the config. It ignores entry order and the timestamp, so two runs that score the same values on the same references hash equal.
 - The config is snapshotted as JSON when the report is made, so changing our dict afterwards changes neither the report nor its hash; a value that is not JSON (a `Path`, an object) is stored as its `repr`.
 - `to_dict()` is strict JSON with the content hash, writing a non-finite float as `"NaN"`, `"Infinity"` or `"-Infinity"`; `to_records()` gives one flat record per entry, and `to_pandas()` the same as a DataFrame, which needs pandas installed.
+- `rank(by, ascending=True, include=None, reference=None)` ranks the methods of a benchmark report by one metric. A method is a cell, so the report's entries are grouped by `cell` into one row each, with one column per `"<scorer>.<metric>"`. The DataFrame comes back sorted best first, indexed by cell, with a `rank` column counting from 1; ties on `by` are broken by the other columns in order and then by the report's order, so tied methods still get distinct ranks, and a NaN sorts last either way. `ascending=True` means lower is better. It needs pandas, like `to_pandas()`, and refuses an `evaluate()` report, whose entries have no cell, and a cell scored against two references unless `reference=` picks one. It replaces `xrops.metrics.rank_methods` on a Dataset of per-method scores.
+
+```python
+ladder = pev.Benchmark(task, estimators, [scorer]).run().to_report()
+ladder.rank("rmse.value", reference="truth")
+```
 
 ## The benchmark ladder
 
