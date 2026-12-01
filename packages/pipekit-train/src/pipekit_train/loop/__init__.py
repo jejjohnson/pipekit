@@ -12,6 +12,7 @@ from pipekit_train.loop._callbacks import (
     Callback,
     Checkpoint,
     EarlyStopping,
+    History,
     LogToExperiment,
 )
 from pipekit_train.loop._loop import TrainerCarryState, TrainingLoop, ValidationStep
@@ -22,6 +23,7 @@ __all__ = [
     "Callback",
     "Checkpoint",
     "EarlyStopping",
+    "History",
     "JSONLWriter",
     "LogToExperiment",
     "MetricWriter",

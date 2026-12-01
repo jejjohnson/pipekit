@@ -19,9 +19,14 @@ from pipekit_train.backends.equinox._sharding import ShardingSpec, _place_batch
 _is_indexable = is_indexable
 
 
-def _stack_pair(samples: list[tuple[Any, Any]]) -> tuple[jax.Array, jax.Array]:
-    xs = jnp.stack([jnp.asarray(s[0]) for s in samples])
-    ys = jnp.stack([jnp.asarray(s[1]) for s in samples])
+def _stack_pair(samples: list[tuple[Any, Any]]) -> tuple[Any, Any]:
+    """Stack ``(x, y)`` samples along a new leading axis, leaf by leaf.
+
+    Each of ``x`` and ``y`` may be an array or any pytree of arrays (a tuple, a
+    dict, an ``eqx.Module``), as long as every sample has the same structure.
+    """
+    xs = jax.tree.map(lambda *leaves: jnp.stack(leaves), *(s[0] for s in samples))
+    ys = jax.tree.map(lambda *leaves: jnp.stack(leaves), *(s[1] for s in samples))
     return xs, ys
 
 
@@ -61,13 +66,16 @@ class _BatchSource:
         )
         self._kind = self._source.kind
 
-    def next_batch(self) -> tuple[jax.Array, jax.Array]:
+    def next_batch(self) -> tuple[Any, Any]:
         x, y = self._source.next_batch()
-        xs, ys = jnp.asarray(x), jnp.asarray(y)
+        xs, ys = jax.tree.map(jnp.asarray, x), jax.tree.map(jnp.asarray, y)
         if self._sharding is not None:
             data_sharding = self._sharding.data_sharding
-            xs = _place_batch(xs, data_sharding)
-            ys = _place_batch(ys, data_sharding)
+
+            def place(leaf: jax.Array) -> jax.Array:
+                return _place_batch(leaf, data_sharding)
+
+            xs, ys = jax.tree.map(place, xs), jax.tree.map(place, ys)
         return xs, ys
 
     def get_state(self) -> Any | None:

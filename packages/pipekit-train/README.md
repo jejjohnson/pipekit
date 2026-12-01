@@ -65,7 +65,7 @@ pipekit-train is one package of the pipekit workspace; the [workspace README](ht
 - 🧾 **Datasets that know what they hold**: every `TrainingDataset` has a `content_hash()`. `SimulationDataset` draws one seeded input per sample from a prior and runs a forward model or a whole `Cycle` on it, with train, validation and test splits on disjoint seeds, and `CachedDataset` stores what another dataset produced as zarr (on disk, S3 or GCS), keyed by that hash.
 - 🎛️ **One loop, five backends**: the `backend=` string picks Equinox with optax, NumPyro SVI, NumPyro NUTS, BlackJAX NUTS or Keras's `compile` and `fit`, and one `NumpyroTask` serves all three Bayesian backends (BlackJAX takes it inside a `BlackjaxTask`).
 - 🧮 **Losses as operators**: `MSE` works on NumPy and JAX arrays alike, `NLL` and `KL` take distribution-shaped predictions, `Composite` sums weighted losses and reports each part, and a loss that takes a `key` gets a fresh PRNG key per batch.
-- 🪝 **Callbacks and writers**: `EarlyStopping` on a validation metric, `Checkpoint` for the Orbax cadence and for storing the final model in a registry by hash, `LogToExperiment` for any tracker, and `JSONLWriter` for one line of metrics per step.
+- 🪝 **Callbacks and writers**: `EarlyStopping` on a validation metric, `Checkpoint` for the Orbax cadence and for storing the final model in a registry by hash, `LogToExperiment` for any tracker, `JSONLWriter` for one line of metrics per step, and `History` to keep every step's metrics in memory for a plot.
 - 🧭 **Sweeps**: `HyperSweep` runs one loop per point of a `ParameterGrid` (or of any iterable of parameter dicts) and ranks the trials on a validation metric.
 - 🖧 **Data-parallel training**: a `ShardingSpec` places the Equinox model and each batch on a device mesh, and on several hosts each process reads its own shard of an indexable dataset.
 
@@ -75,7 +75,7 @@ The dataset says what the pairs are, and the backend says what is done with them
 
 | Training | Pairs | Dataset | Objective | `backend=` |
 |---|---|---|---|---|
-| Direct supervised | labelled $`(\mathbf{x}_n, \mathbf{y}_n)`$ | `IterableDataset`, or your own | $`\mathcal{L}(\boldsymbol{\theta}; \mathcal{D})`$ | `"equinox"` |
+| Direct supervised | labelled $`(\mathbf{x}_n, \mathbf{y}_n)`$ | `ArrayDataset`, `IterableDataset`, or your own | $`\mathcal{L}(\boldsymbol{\theta}; \mathcal{D})`$ | `"equinox"` |
 | Emulator | $`(\mathbf{x}_n, h(\mathbf{x}_n))`$ | `SimulationDataset` | $`\mathcal{L}(\boldsymbol{\theta}; \mathcal{D})`$ | `"equinox"` |
 | Amortized inference | $`(h(\mathbf{x}_n), \mathbf{x}_n)`$ | `SimulationDataset(invert=True)` | $`\mathcal{L}(\boldsymbol{\theta}; \mathcal{D})`$ | `"equinox"` |
 | Bayesian fit | any $`(\mathbf{x}_n, \mathbf{y}_n)`$ | any | $`p(\boldsymbol{\theta} \mid \mathcal{D})`$ | `"numpyro-svi"`, `"numpyro-mcmc"`, `"blackjax"` |
@@ -234,9 +234,9 @@ Each public name sits on one rung of the GeoStack role ladder, by the job it doe
 
 | Area | Symbols | Notes |
 |---|---|---|
-| `pipekit_train.data` | `TrainingDataset`, `IterableDataset`, `SimulationDataset`, `CachedDataset`, `Split`, `hash_config` | `(input, target)` pairs with a content hash and seeded splits, and the zarr cache |
+| `pipekit_train.data` | `TrainingDataset`, `ArrayDataset`, `IterableDataset`, `SimulationDataset`, `CachedDataset`, `Split`, `hash_config` | `(input, target)` pairs with a content hash and seeded splits, and the zarr cache |
 | `pipekit_train.losses` | `Loss`, `MSE`, `NLL`, `KL`, `Composite`, `call_loss` | The loss protocol and the common losses, as operators |
-| `pipekit_train.loop` | `TrainingLoop`, `TrainerCarryState`, `ValidationStep`, `Callback`, `EarlyStopping`, `Checkpoint`, `LogToExperiment`, `MetricWriter`, `JSONLWriter` | The loop as a `StatefulOperator`, its hooks and its metric writers |
+| `pipekit_train.loop` | `TrainingLoop`, `TrainerCarryState`, `ValidationStep`, `Callback`, `EarlyStopping`, `Checkpoint`, `LogToExperiment`, `History`, `MetricWriter`, `JSONLWriter` | The loop as a `StatefulOperator`, its hooks and its metric writers |
 | `pipekit_train.sweep` | `HyperSweep`, `ParameterGrid`, `SweepResult`, `SweepCarryState` | One loop per parameter set, ranked, run one after another |
 | `pipekit_train.backends.equinox` | `EquinoxModelOp`, `TrainState`, `TrainTask`, `train_step`, `save_state`, `restore_state`, `ShardingSpec`, `shard_train_state`, `run` | The reference backend (`equinox` extra) |
 | `pipekit_train.backends.numpyro` | `NumpyroTask`, `NumpyroPredictiveOp`, `run_svi`, `run_mcmc` | SVI and NUTS (`numpyro` extra) |

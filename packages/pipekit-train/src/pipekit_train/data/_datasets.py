@@ -235,6 +235,118 @@ class IterableDataset(TrainingDataset):
         }
 
 
+def _leaves(tree: Any) -> list[Any]:
+    """The array leaves of ``tree``: itself when it is an array, else its leaves."""
+    if hasattr(tree, "shape"):
+        return [tree]
+    import jax  # a pytree of arrays that is not one array means JAX is installed
+
+    return jax.tree.leaves(tree)
+
+
+def _take(tree: Any, index: int) -> Any:
+    """Row ``index`` of every leaf of ``tree``."""
+    if hasattr(tree, "shape"):
+        return tree[index]
+    import jax
+
+    return jax.tree.map(lambda leaf: leaf[index], tree)
+
+
+class ArrayDataset(TrainingDataset):
+    """In-memory samples as a dataset: row n of ``inputs`` and of ``targets``.
+
+        D = {(xₙ, yₙ)}ₙ₌₁ᴺ,   xₙ = inputs[n],   yₙ = targets[n]
+
+    The dataset for arrays already in memory: a table of features, a set of
+    simulated fields, or one trajectory (N = 1) for a full-batch parameter fit.
+    Each of ``inputs`` and ``targets`` is an array or any pytree of arrays (a
+    tuple, a dict, an ``eqx.Module``) whose leaves share the leading axis N.
+    It is indexable, so the Equinox and Keras backends read it through Grain
+    with a seeded shuffle, and its content hash is taken from the array bytes.
+
+    Args:
+        inputs: The inputs, leaves of shape ``(N, ...)``.
+        targets: The targets, leaves of shape ``(N, ...)``.
+        seed: PRNG seed (kept for the common dataset interface).
+        split: ``"train"`` (default), ``"val"`` or ``"test"``. The dataset does
+            not partition; pass the rows of one split.
+
+    Raises:
+        ValueError: If ``inputs`` and ``targets`` have no leaves, or their leaves
+            disagree on N.
+
+    Examples:
+        >>> import numpy as np
+        >>> from pipekit_train import ArrayDataset
+        >>> ds = ArrayDataset(np.arange(6.0).reshape(3, 2), np.arange(3.0))
+        >>> len(ds), ds[1]
+        (3, (array([2., 3.]), np.float64(1.0)))
+        >>> same = ArrayDataset(np.arange(6.0).reshape(3, 2), np.arange(3.0))
+        >>> ds.content_hash() == same.content_hash()
+        True
+    """
+
+    forbid_in_yaml: ClassVar[bool] = True
+    __config_mixin_auto__ = False
+
+    def __init__(
+        self,
+        inputs: Any,
+        targets: Any,
+        seed: int = 0,
+        split: Split = "train",
+    ) -> None:
+        super().__init__(seed=seed, split=split)
+        leaves = _leaves(inputs) + _leaves(targets)
+        if not leaves:
+            raise ValueError(
+                "ArrayDataset needs at least one array in inputs or targets."
+            )
+        sizes = {int(leaf.shape[0]) for leaf in leaves}
+        if len(sizes) != 1:
+            raise ValueError(
+                "ArrayDataset: every leaf of inputs and targets must share the "
+                f"leading axis N; got sizes {sorted(sizes)}."
+            )
+        self.inputs = inputs
+        self.targets = targets
+        self._n = sizes.pop()
+
+    def __len__(self) -> int:
+        return self._n
+
+    def __getitem__(self, index: int) -> tuple[Any, Any]:
+        return _take(self.inputs, index), _take(self.targets, index)
+
+    def __iter__(self) -> Iterator[tuple[Any, Any]]:
+        for index in range(self._n):
+            yield self[index]
+
+    def content_hash(self) -> str:
+        import numpy as np
+
+        def digest(tree: Any) -> list[str]:
+            return [
+                f"{leaf.shape}|{leaf.dtype}|"
+                + sha256_hex(np.ascontiguousarray(np.asarray(leaf)).tobytes())
+                for leaf in _leaves(tree)
+            ]
+
+        return hash_config(
+            "ArrayDataset",
+            {
+                "inputs": digest(self.inputs),
+                "targets": digest(self.targets),
+                "seed": self.seed,
+                "split": self.split,
+            },
+        )
+
+    def get_config(self) -> dict[str, Any]:
+        return {"n_samples": self._n, "seed": self.seed, "split": self.split}
+
+
 class SimulationDataset(TrainingDataset):
     """Yields ``(parameters, simulator_output)`` pairs.
 

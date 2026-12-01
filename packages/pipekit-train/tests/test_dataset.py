@@ -823,3 +823,42 @@ def test_cached_dataset_invalidate_via_fsspec_memory_filesystem():
     assert cached._materialised()
     cached.invalidate()
     assert not cached._materialised()
+
+
+# --- ArrayDataset -----------------------------------------------------------
+
+
+def test_array_dataset_rows_length_and_hash() -> None:
+    import numpy as np
+
+    from pipekit_train import ArrayDataset
+
+    xs, ys = np.arange(12.0).reshape(4, 3), np.arange(4.0)
+    ds = ArrayDataset(xs, ys)
+    assert len(ds) == 4
+    x, y = ds[2]
+    assert x.tolist() == [6.0, 7.0, 8.0] and y == 2.0
+    assert [float(y) for _, y in ds] == [0.0, 1.0, 2.0, 3.0]
+    assert ds.content_hash() == ArrayDataset(xs.copy(), ys.copy()).content_hash()
+    assert ds.content_hash() != ArrayDataset(xs, ys + 1).content_hash()
+    assert ds.content_hash() != ds.with_split("val").content_hash()
+
+
+def test_array_dataset_takes_a_pytree() -> None:
+    import numpy as np
+
+    from pipekit_train import ArrayDataset
+
+    pytest.importorskip("jax")
+    ds = ArrayDataset({"u": np.zeros((3, 2)), "m": np.ones((3, 2))}, np.zeros(3))
+    x, _ = ds[1]
+    assert set(x) == {"u", "m"} and x["m"].shape == (2,)
+
+
+def test_array_dataset_rejects_mismatched_rows() -> None:
+    import numpy as np
+
+    from pipekit_train import ArrayDataset
+
+    with pytest.raises(ValueError, match="leading axis"):
+        ArrayDataset(np.zeros((3, 2)), np.zeros(4))

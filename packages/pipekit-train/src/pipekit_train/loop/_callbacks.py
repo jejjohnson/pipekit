@@ -169,6 +169,86 @@ class EarlyStopping(Operator):
 
 
 # ---------------------------------------------------------------------
+# History
+# ---------------------------------------------------------------------
+
+
+class History(Operator):
+    """Every metric of a run, kept in memory: the training metrics of each step and
+    the validation metrics of each evaluation.
+
+    The callback for a notebook or a script that plots its loss curves after
+    `TrainingLoop.run`, where a `MetricWriter` would write them to a file. It
+    clears itself when a run begins, so one instance serves a re-run.
+
+    Attributes (runtime state, not part of the operator config):
+        train: ``(step, metrics)`` after every optimiser step.
+        eval: ``(step, eval_metrics)`` after every evaluation.
+
+    Examples:
+        >>> from pipekit_train import History
+        >>> history = History()
+        >>> history.on_step_end(None, None, {"loss": 2.0})
+        >>> history.on_step_end(None, None, {"loss": 1.0})
+        >>> history.on_eval_end(None, None, {"loss": 1.5})
+        >>> history.series("loss")
+        ([1, 2], [2.0, 1.0])
+        >>> history.series("loss", split="eval")
+        ([2], [1.5])
+    """
+
+    __config_exclude__: ClassVar[tuple[str, ...]] = ("train", "eval")
+
+    def __init__(self) -> None:
+        self.train: list[tuple[int, dict[str, float]]] = []
+        self.eval: list[tuple[int, dict[str, float]]] = []
+
+    def on_train_begin(self, loop: Any, state: Any) -> None:
+        del loop, state
+        self.train = []
+        self.eval = []
+
+    def on_step_end(self, loop: Any, state: Any, metrics: dict[str, float]) -> None:
+        del loop
+        step = getattr(state, "step", None)
+        step = int(step) if step is not None else len(self.train) + 1
+        self.train.append((step, {k: float(v) for k, v in metrics.items()}))
+
+    def on_eval_end(
+        self, loop: Any, state: Any, eval_metrics: dict[str, float]
+    ) -> None:
+        del loop
+        step = getattr(state, "step", None)
+        step = (
+            int(step) if step is not None else (self.train[-1][0] if self.train else 0)
+        )
+        self.eval.append((step, {k: float(v) for k, v in eval_metrics.items()}))
+
+    def series(
+        self, name: str, *, split: Literal["train", "eval"] = "train"
+    ) -> tuple[list[int], list[float]]:
+        """The steps and the values of metric ``name``, for a plot.
+
+        Args:
+            name: The metric's key, as the loss or the task reports it.
+            split: ``"train"`` for the per-step metrics, ``"eval"`` for the
+                validation metrics.
+
+        Returns:
+            The steps at which ``name`` was recorded, and its values there.
+        """
+        rows = self.train if split == "train" else self.eval
+        kept = [(step, metrics[name]) for step, metrics in rows if name in metrics]
+        return [step for step, _ in kept], [value for _, value in kept]
+
+    def _apply(self, *args: Any, **kwargs: Any) -> Any:
+        raise TypeError(
+            "History is a callback, not a pipeline operator. "
+            "Pass it via TrainingLoop(callbacks=...)."
+        )
+
+
+# ---------------------------------------------------------------------
 # Checkpoint
 # ---------------------------------------------------------------------
 

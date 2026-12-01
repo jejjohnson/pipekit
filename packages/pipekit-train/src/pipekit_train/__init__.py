@@ -27,6 +27,7 @@ from pipekit_ops import Operator
 from pipekit_ops.core import record_moves, record_under
 
 from pipekit_train.data import (
+    ArrayDataset,
     CachedDataset,
     IterableDataset,
     SimulationDataset,
@@ -36,6 +37,7 @@ from pipekit_train.loop import (
     Callback,
     Checkpoint,
     EarlyStopping,
+    History,
     JSONLWriter,
     LogToExperiment,
     MetricWriter,
@@ -65,11 +67,13 @@ __all__ = [
     "KL",
     "MSE",
     "NLL",
+    "ArrayDataset",
     "CachedDataset",
     "Callback",
     "Checkpoint",
     "Composite",
     "EarlyStopping",
+    "History",
     "HyperSweep",
     "IterableDataset",
     "JSONLWriter",
