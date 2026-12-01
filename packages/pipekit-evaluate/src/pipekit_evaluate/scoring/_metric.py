@@ -40,7 +40,8 @@ class MetricScorer:
     scorer serves :func:`evaluate`-style calls on raw carriers and the
     benchmark ladder's estimates. A probabilistic scorer has no default: a
     point would silently drop the uncertainty it is meant to score, so it
-    must say what to take from an estimate (``lambda e: e.sample(100)``).
+    must say what to take from an estimate (``lambda e: e.sample(100)``),
+    whose draws arrive members first, as :class:`Estimate` requires.
 
     A tag the caller leaves out is the metric's own, read with
     :func:`tags_of`, so a metric that declares ``lens = "probabilistic"``

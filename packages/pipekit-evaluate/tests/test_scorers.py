@@ -294,3 +294,39 @@ def test_a_tag_outside_the_taxonomy_is_refused_unless_overridden() -> None:
         MetricScorer(PhysicalUnit())
     # the caller's tag means the metric's is never read
     assert MetricScorer(PhysicalUnit(), unit="field").unit is Unit.FIELD
+
+
+# --------------------------------------------------------------------------- #
+# The draws of an Estimate are members first
+# --------------------------------------------------------------------------- #
+def ensemble_crps(ensemble: np.ndarray, truth: np.ndarray) -> np.ndarray:
+    """The fair CRPS of each case, members on axis 0 (diagnostix.skill.crps)."""
+    n = ensemble.shape[0]
+    error = np.mean(np.abs(ensemble - truth), axis=0)
+    pairs = np.sum(np.abs(ensemble[:, None] - ensemble[None]), axis=(0, 1))
+    return error - pairs / (2.0 * n * (n - 1))
+
+
+def mean_crps(ensemble: Any, truth: Any) -> float:
+    return float(np.mean(ensemble_crps(np.asarray(ensemble), np.asarray(truth))))
+
+
+def test_draws_on_the_leading_axis_are_the_members_of_an_ensemble_score() -> None:
+    # 3 draws of a point of shape (2,)
+    draws = np.array([[1.0, 3.0], [2.0, 3.0], [3.0, 3.0]])
+    scorer = MetricScorer(
+        mean_crps, lens="probabilistic", from_estimate=lambda e: e.sample(3)
+    )
+    estimate = SampledEstimate(np.array([2.0, 3.0]), draws=draws)
+    # per case: 2/3 - 4/6 = 0, and 3 - 0 = 3, so the mean is 1.5
+    assert scorer(estimate, np.array([2.0, 0.0]))["value"] == pytest.approx(1.5)
+
+
+def test_draws_on_another_axis_give_another_score() -> None:
+    # the same numbers with the draws last: the axis is what the test pins
+    draws = np.array([[1.0, 3.0], [2.0, 3.0], [3.0, 3.0]]).T
+    scorer = MetricScorer(
+        mean_crps, lens="probabilistic", from_estimate=lambda e: e.draws
+    )
+    estimate = SampledEstimate(np.array([2.0, 3.0]), draws=draws)
+    assert scorer(estimate, np.array([2.0, 0.0, 1.0]))["value"] != pytest.approx(1.5)
