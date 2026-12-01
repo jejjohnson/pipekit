@@ -244,3 +244,53 @@ def test_from_estimate_says_what_the_metric_is_handed() -> None:
     )
     estimate = SampledEstimate(0.0, draws=np.array([-1.0, 1.0, -1.0, 1.0]))
     assert scorer(estimate, PointEstimate(0.0)) == {"value": 1.0}
+
+
+# --------------------------------------------------------------------------- #
+# Tags the metric declares itself
+# --------------------------------------------------------------------------- #
+class CRPSLike:
+    """A metric that tags itself, as the ``xrops.metrics`` operators do."""
+
+    unit = "field"
+    lens = "probabilistic"
+
+    def __call__(self, prediction: Any, reference: Any) -> float:
+        return float(np.mean(np.abs(prediction - reference)))
+
+
+def test_metric_scorer_takes_the_tags_the_metric_declares() -> None:
+    scorer = MetricScorer(CRPSLike())
+    assert tags_of(scorer) == ScorerTags(Unit.FIELD, Lens.PROBABILISTIC)
+    # so it refuses an estimate's point without being told it is probabilistic
+    estimate = SampledEstimate(0.0, draws=np.array([-1.0, 1.0]))
+    with pytest.raises(ValueError, match="from_estimate="):
+        scorer(estimate, 0.0)
+
+
+def test_the_callers_tag_wins_over_the_metrics() -> None:
+    scorer = MetricScorer(CRPSLike(), lens="structural", stages="final")
+    assert scorer.lens is Lens.STRUCTURAL
+    assert scorer.unit is Unit.FIELD
+    assert scorer.stages == frozenset({Stage.FINAL})
+
+
+def test_an_untagged_metric_keeps_the_defaults() -> None:
+    assert tags_of(MetricScorer(rmse)) == ScorerTags()
+    assert MetricScorer(rmse).stages == DEFAULT_STAGES
+
+
+class PhysicalUnit:
+    """A metric whose ``unit`` is a physical unit, not a taxonomy tag."""
+
+    unit = "K"
+
+    def __call__(self, prediction: Any, reference: Any) -> float:
+        return 0.0
+
+
+def test_a_tag_outside_the_taxonomy_is_refused_unless_overridden() -> None:
+    with pytest.raises(ValueError, match="pass them to MetricScorer"):
+        MetricScorer(PhysicalUnit())
+    # the caller's tag means the metric's is never read
+    assert MetricScorer(PhysicalUnit(), unit="field").unit is Unit.FIELD

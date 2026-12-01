@@ -28,6 +28,15 @@ A scorer is anything with a `name` and a `__call__(prediction, reference)` that 
 
 Every value must be a scalar with no dimensions, even singleton ones, so a metric with a lead-time or region dimension is reduced first. The scorer's name defaults to the metric's `__name__`, or its class name.
 
+A tag we leave out is the metric's own: `MetricScorer` reads `unit`, `lens` and `stages` off the metric with `tags_of`, so an `xrops.metrics` operator, which declares its `unit` and `lens`, is filed where it belongs without being told. The order is what we pass, then what the metric declares, then the point-wise field default.
+
+```python
+from xrops.metrics import CRPS
+
+scorer = pev.MetricScorer(CRPS("t"), from_estimate=lambda e: e.sample(100))
+scorer.lens  # Lens.PROBABILISTIC, from CRPS.lens
+```
+
 Handed an `Estimate` as the prediction or the reference, a `MetricScorer` passes the metric the estimate's point by default. A probabilistic scorer refuses that, because a point would drop the uncertainty it is meant to score, so we say what to take with `from_estimate=` (for example `lambda e: e.sample(100)`); an estimate whose `point()` returns `None` is refused too. Because the values become Python floats, a `MetricScorer` is never differentiable; a scorer meant for use as a loss implements `Scorer` itself.
 
 `references=` names the reference sources a scorer is run against in the benchmark ladder, as members of `ReferenceSource` or their string values. Without it a scorer is run against each cell's primary reference only (`scores_against`), so a scorer written for an oracle's posterior is never handed the raw truth because a rung gained a further reference.
