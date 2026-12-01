@@ -11,16 +11,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 from pipekit_evaluate.scoring._protocols import Estimate
 from pipekit_evaluate.scoring._sources import ReferenceSource, as_sources
 from pipekit_evaluate.scoring._taxonomy import (
-    DEFAULT_STAGES,
     Lens,
     ScorerTags,
     Stage,
     Unit,
+    tags_of,
 )
 
 
@@ -41,6 +42,13 @@ class MetricScorer:
     point would silently drop the uncertainty it is meant to score, so it
     must say what to take from an estimate (``lambda e: e.sample(100)``).
 
+    A tag the caller leaves out is the metric's own, read with
+    :func:`tags_of`, so a metric that declares ``lens = "probabilistic"``
+    (as the ``xrops.metrics`` ensemble operators do) gives a probabilistic
+    scorer without being told. The order is: what the caller passes, then
+    what the metric declares, then the default of a point-wise field score
+    for validation and final evaluation.
+
     The result becomes ``{name: float}``:
 
     * a Dataset-like result (one with ``data_vars``) gives one entry per
@@ -59,9 +67,10 @@ class MetricScorer:
         metric: The metric operator.
         name: The scorer's name; defaults to the metric's ``__name__`` or,
             failing that, its class name.
-        unit: What the metric scores.
-        lens: What kind of failure it can see.
-        stages: The stages it may run at.
+        unit: What the metric scores; ``None`` means the metric's own.
+        lens: What kind of failure it can see; ``None`` means the metric's
+            own.
+        stages: The stages it may run at; ``None`` means the metric's own.
         from_estimate: What to hand the metric for an :class:`Estimate`;
             ``None`` means its point estimate, which a probabilistic scorer
             refuses.
@@ -72,9 +81,9 @@ class MetricScorer:
 
     metric: Callable[[Any, Any], Any]
     name: str = ""
-    unit: Unit | str = Unit.FIELD
-    lens: Lens | str = Lens.POINTWISE
-    stages: Stage | str | Iterable[Stage | str] = DEFAULT_STAGES
+    unit: Unit | str | None = None
+    lens: Lens | str | None = None
+    stages: Stage | str | Iterable[Stage | str] | None = None
     from_estimate: Callable[[Any], Any] | None = None
     references: ReferenceSource | str | Iterable[ReferenceSource | str] | None = None
 
@@ -84,7 +93,28 @@ class MetricScorer:
             object.__setattr__(self, "name", name)
         # Validate and normalise the tags through the one constructor that
         # owns the rules, so strings become enum members here too.
-        tags = ScorerTags(self.unit, self.lens, self.stages)
+        # The caller's tag, then the metric's own, then the default. Only the
+        # tags the caller leaves out are read off the metric, so a caller can
+        # override a metric whose ``unit`` means something else.
+        declared = {
+            tag: getattr(self.metric, tag)
+            for tag in ("unit", "lens", "stages")
+            if getattr(self, tag) is None and hasattr(self.metric, tag)
+        }
+        try:
+            own = tags_of(SimpleNamespace(**declared))
+        except ValueError as err:
+            msg = (
+                f"metric {self.name!r} declares tags outside the Unit x Lens x "
+                f"Stage taxonomy ({declared}); pass them to MetricScorer to "
+                "override them"
+            )
+            raise ValueError(msg) from err
+        tags = ScorerTags(
+            own.unit if self.unit is None else self.unit,
+            own.lens if self.lens is None else self.lens,
+            own.stages if self.stages is None else self.stages,
+        )
         object.__setattr__(self, "unit", tags.unit)
         object.__setattr__(self, "lens", tags.lens)
         object.__setattr__(self, "stages", tags.stages)
