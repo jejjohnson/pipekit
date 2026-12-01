@@ -206,7 +206,7 @@ Each observable gets its own scorers, drawn from the existing
 |----------------------|--------------|------------------|
 | Point-wise (Field) | per-variable RMSE/bias for SSH/SST/SSS/OC | `diagnostix.skill` (`rmse`, `bias`); `xrops.metrics` operators |
 | Spectral (Statistic) | SSH / KE wavenumber spectra — catch over-smoothing | `diagnostix.skill` (`psd_score`, `resolved_scale`), `diagnostix.spectra`; `KineticEnergy`, `EddyKineticEnergy` |
-| Probabilistic (Statistic) | coverage / CRPS / SBC; posterior-distance to Strong-4DVar oracle | `diagnostix.skill` (`coverage`, `crps`); SBC ranks diagnostix#74; posterior distance not filed |
+| Probabilistic (Statistic) | coverage / CRPS / SBC; posterior-distance to Strong-4DVar oracle | `diagnostix.skill` (`coverage`, `crps`); SBC ranks diagnostix#74; posterior distance: MMD from kernellib, the rest open |
 | **Physical-constraint (Budget)** | geostrophic balance residual; near-zero surface divergence; PV consistency; tracer mass conservation; ocean-colour non-negativity; **thermal-wind consistency; steric-SSH closure; Ekman-pumping/upwelling** (§3) | `diagnostix.skill` (`geostrophic_imbalance`, `rms_divergence`); `somax.eval` (`total_enstrophy`, `kinetic_energy`) on the truth/analysis; `xrtoolz.ocn` (`GeostrophicVelocities`, `Divergence`, `PotentialVorticityBarotropic`, `Advection`, `MixedLayerDepth`) |
 | **Detection (Event)** | eddy detection (Okubo–Weiss), front detection (frontogenesis) — hit/miss on coherent structures | `OkuboWeiss`, `Frontogenesis` |
 

@@ -296,7 +296,7 @@ physical baseline comparison and the new population/persistency families:
    with known λ_true(t); homogeneous-limit closed-form agreement; diurnal
    sanity (𝔼[Δt ∣ 14:00] ≪ 𝔼[Δt ∣ 02:00]).
 
-The formulas of families 1–3 come from `diagnostix.skill` (`crps`, `coverage`, `rmse`, `psd_score`; the SBC ranks are diagnostix#74, and the posterior distances are not filed yet), with their xarray operators in `xrops.metrics`; pipekit-evaluate tags and reports them ([decisions.md](decisions.md) E2).
+The formulas of families 1–3 come from `diagnostix.skill` (`crps`, `coverage`, `rmse`, `psd_score`; the SBC ranks are diagnostix#74, the MMD and the energy distance are kernellib's, and the home of sliced Wasserstein and C2ST is still open), with their xarray operators in `xrops.metrics`; pipekit-evaluate tags and reports them ([decisions.md](decisions.md) E2).
 
 ---
 
