@@ -6,14 +6,11 @@
 ### ⚠ BREAKING CHANGES
 
 * **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
-* **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
-* **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
-* **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
 
 ### Features
 
 * **evaluate:** a MetricScorer takes its default tags from the metric ([#351](https://github.com/jejjohnson/pipekit/issues/351)) ([95190de](https://github.com/jejjohnson/pipekit/commit/95190dec902017e8eb02397794fb745613ee78e6)), closes [#345](https://github.com/jejjohnson/pipekit/issues/345)
-* **evaluate:** an Estimate's draws are on the leading axis, the member axis of an ensemble score ([#352](https://github.com/jejjohnson/pipekit/issues/352)) ([1969d53](https://github.com/jejjohnson/pipekit/commit/1969d536bb0da024cecb00f9af00bc52e50fc81a))
+* **evaluate:** an Estimate's draws are on the leading axis, the member axis of an ensemble score ([#352](https://github.com/jejjohnson/pipekit/issues/352)) ([1969d53](https://github.com/jejjohnson/pipekit/commit/1969d536bb0da024cecb00f9af00bc52e50fc81a)), closes [#346](https://github.com/jejjohnson/pipekit/issues/346)
 
 
 ### Documentation
