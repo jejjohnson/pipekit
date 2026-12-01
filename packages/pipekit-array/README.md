@@ -244,7 +244,7 @@ Each public name sits on one rung of the GeoStack role ladder, by the job it doe
 | `bridges.einx` | `rearrange`, `reduce`, `einsum`, `repeat`, `Einx`, `PatternError` | einx with dim names as axes (`einx`) |
 | `bridges.sklearn` | `Estimator`, `NanPolicy` | an estimator over named dims (`sklearn`) |
 | `testing` | `ArrayKind`, `array_kinds`, `values_of`, `assert_backends_agree`, `assert_refuses_dataarrays`, `check_adapter`, `check_kernel_op`, `DIMS`, `LABELS` | every array library installed; carriers |
-| `testing` | `assert_matches_oracle`, `assert_adjoint`, `assert_traces`, `assert_finite_gradient`, `assert_grad_matches_fd`, `assert_mean`, `assert_variance`, `assert_uniform`, `ks_statistic`, `ks_critical_value` | oracles; transforms and gradients; samples |
+| `testing` | `assert_matches_oracle`, `assert_adjoint`, `assert_equivariant`, `assert_idempotent`, `assert_invariant`, `assert_traces`, `assert_finite_gradient`, `assert_grad_matches_fd`, `assert_mean`, `assert_variance`, `assert_uniform`, `ks_statistic`, `ks_critical_value` | oracles; structure; transforms and gradients; samples |
 
 ## 📖 Documentation
 

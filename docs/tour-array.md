@@ -13,7 +13,7 @@ The blocks run in order, as one script, so a later block uses the names of an ea
 | `kernels` | `KernelSpec`, `KernelOp`, `elementwise`, `run_kernel`, `kernel_output_dims` and 2 more | one array function, written once, on raw arrays and on every carrier |
 | `operators` | `ISel`, `Reduce`, `Coarsen`, `Diff`, `Window`, … (one twin per named function), `ApplyAlong`, `BatchAlong`, `MapOver`, `MeanScalar`, `StackAlong`, `ConcatenateAlong` | a named function as a step of a `Sequential` or a `Graph`, saved as JSON |
 | `bridges` | `bridges.xarray` (`XarrayAdapter`, `from_xarray`), `bridges.einx` (`rearrange`, `reduce`, `einsum`, `repeat`, `Einx`), `bridges.sklearn` (`Estimator`) | xarray, einx patterns or a scikit-learn model on named dims |
-| `testing` | `assert_backends_agree`, `assert_traces`, `check_kernel_op`, `check_adapter`, `assert_matches_oracle`, `assert_adjoint`, `assert_mean` and 12 more | the test suite of a library built on pipekit-array |
+| `testing` | `assert_backends_agree`, `assert_traces`, `check_kernel_op`, `check_adapter`, `assert_matches_oracle`, `assert_adjoint`, `assert_mean` and 15 more | the test suite of a library built on pipekit-array |
 
 ```{figure} https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/pipekit_array_imports/pipekit_array_imports-light.svg
 :alt: pipekit-array's six areas as cards, each with the libraries it imports, and arrows for the imports between them: bridges imports kernels and named, operators imports named, kernels imports named and arrays, and testing sits beside the package.
@@ -402,6 +402,7 @@ The rest of the area:
 
 - **Carriers and kernels:** `check_adapter` (an adapter of your own against `DimArrayAdapter`), `check_kernel_op` (one `KernelOp` across carrier families), `assert_refuses_dataarrays`, `values_of`, and the `DIMS` and `LABELS` of the test carriers.
 - **Numbers:** `assert_matches_oracle` (against a reference to `atol + rtol·|expected|`, where a mask holds), `assert_adjoint` (the dot-product test of an operator and its adjoint), `assert_finite_gradient` and `assert_grad_matches_fd`.
+- **Structure:** `assert_invariant` (a tendency conserves a functional, by the conservation ratio |∑ gᵢ fᵢ| / ∑ |gᵢ fᵢ|), `assert_equivariant` (a function commutes with a transform, such as a roll in a periodic box) and `assert_idempotent` (a function is a projection, such as a fill of ghost cells).
 - **Random draws:** `assert_mean`, `assert_variance` and `assert_uniform`, within the sampling error, and the `ks_statistic` and `ks_critical_value` behind them.
 
 ## Where next

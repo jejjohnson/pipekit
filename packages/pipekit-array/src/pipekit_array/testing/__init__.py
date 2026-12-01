@@ -9,8 +9,11 @@ copying the check. Each raises `AssertionError`, saying where and by how much.
   array that is installed (`array_kinds`), and `assert_refuses_dataarrays` checks
   that labels are never lost silently.
 - **Values**: `assert_matches_oracle`, and `assert_adjoint`, the dot-product test.
-- **JAX**: `assert_traces`, `assert_grad_matches_fd` and `assert_finite_gradient`.
-  They skip without JAX, and need its 64-bit mode.
+- **Structure**: `assert_equivariant` (a function commutes with a transform)
+  and `assert_idempotent` (a function is a projection), on any array library.
+- **JAX**: `assert_traces`, `assert_grad_matches_fd`, `assert_finite_gradient`
+  and `assert_invariant` (a field conserves a functional). They skip without
+  JAX, and need its 64-bit mode.
 - **Samples**: `assert_mean`, `assert_variance` and `assert_uniform`, with
   thresholds from the sampling distribution.
 
@@ -32,7 +35,12 @@ from pipekit_array.testing._carriers import (
     check_kernel_op,
     values_of,
 )
-from pipekit_array.testing._oracles import assert_adjoint, assert_matches_oracle
+from pipekit_array.testing._oracles import (
+    assert_adjoint,
+    assert_equivariant,
+    assert_idempotent,
+    assert_matches_oracle,
+)
 from pipekit_array.testing._samples import (
     assert_mean,
     assert_uniform,
@@ -43,6 +51,7 @@ from pipekit_array.testing._samples import (
 from pipekit_array.testing._transforms import (
     assert_finite_gradient,
     assert_grad_matches_fd,
+    assert_invariant,
     assert_traces,
 )
 
@@ -54,8 +63,11 @@ __all__ = [
     "array_kinds",
     "assert_adjoint",
     "assert_backends_agree",
+    "assert_equivariant",
     "assert_finite_gradient",
     "assert_grad_matches_fd",
+    "assert_idempotent",
+    "assert_invariant",
     "assert_matches_oracle",
     "assert_mean",
     "assert_refuses_dataarrays",
