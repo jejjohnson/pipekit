@@ -4,7 +4,7 @@ They ship in the wheel, so that a library tests itself with one call instead of
 copying the check. Each raises `AssertionError`, saying where and by how much.
 A check of a number has a twin that returns what it measured, for a notebook or
 a run report: `oracle_error`, `adjoint_error`, `equivariance_error`,
-`idempotence_error`, `grad_fd_error` and `invariant_ratio`.
+`idempotence_error`, `grad_fd_error`, `invariant_ratio` and `taylor_slopes`.
 
 - **Contracts** of a carrier library (gates PK-K1 and PK-K4): `check_adapter`
   and `check_kernel_op`.
@@ -14,9 +14,10 @@ a run report: `oracle_error`, `adjoint_error`, `equivariance_error`,
 - **Values**: `assert_matches_oracle`, and `assert_adjoint`, the dot-product test.
 - **Structure**: `assert_equivariant` (a function commutes with a transform)
   and `assert_idempotent` (a function is a projection), on any array library.
-- **JAX**: `assert_traces`, `assert_grad_matches_fd`, `assert_finite_gradient`
-  and `assert_invariant` (a field conserves a functional). They skip without
-  JAX, and need its 64-bit mode.
+- **JAX**: `assert_traces`, `assert_grad_matches_fd`, `assert_finite_gradient`,
+  `assert_taylor` (the Taylor remainder along one direction falls as ε², for a
+  state too large for a Jacobian) and `assert_invariant` (a field conserves a
+  functional). They skip without JAX, and need its 64-bit mode.
 - **Samples**: `assert_mean`, `assert_variance` and `assert_uniform`, with
   thresholds from the sampling distribution.
 
@@ -59,9 +60,11 @@ from pipekit_array.testing._transforms import (
     assert_finite_gradient,
     assert_grad_matches_fd,
     assert_invariant,
+    assert_taylor,
     assert_traces,
     grad_fd_error,
     invariant_ratio,
+    taylor_slopes,
 )
 
 
@@ -81,6 +84,7 @@ __all__ = [
     "assert_matches_oracle",
     "assert_mean",
     "assert_refuses_dataarrays",
+    "assert_taylor",
     "assert_traces",
     "assert_uniform",
     "assert_variance",
@@ -93,5 +97,6 @@ __all__ = [
     "ks_critical_value",
     "ks_statistic",
     "oracle_error",
+    "taylor_slopes",
     "values_of",
 ]

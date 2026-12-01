@@ -244,7 +244,7 @@ Each public name sits on one rung of the GeoStack role ladder, by the job it doe
 | `bridges.einx` | `rearrange`, `reduce`, `einsum`, `repeat`, `Einx`, `PatternError` | einx with dim names as axes (`einx`) |
 | `bridges.sklearn` | `Estimator`, `NanPolicy` | an estimator over named dims (`sklearn`) |
 | `testing` | `ArrayKind`, `array_kinds`, `values_of`, `assert_backends_agree`, `assert_refuses_dataarrays`, `check_adapter`, `check_kernel_op`, `DIMS`, `LABELS` | every array library installed; carriers |
-| `testing` | `assert_matches_oracle`, `assert_adjoint`, `assert_equivariant`, `assert_idempotent`, `assert_invariant`, `assert_traces`, `assert_finite_gradient`, `assert_grad_matches_fd`, `assert_mean`, `assert_variance`, `assert_uniform`, `ks_statistic`, `ks_critical_value`, and the measurements `oracle_error`, `adjoint_error`, `grad_fd_error`, `invariant_ratio`, `equivariance_error`, `idempotence_error` | oracles; structure; transforms and gradients; samples; measurements |
+| `testing` | `assert_matches_oracle`, `assert_adjoint`, `assert_equivariant`, `assert_idempotent`, `assert_invariant`, `assert_traces`, `assert_finite_gradient`, `assert_grad_matches_fd`, `assert_taylor`, `assert_mean`, `assert_variance`, `assert_uniform`, `ks_statistic`, `ks_critical_value`, and the measurements `oracle_error`, `adjoint_error`, `grad_fd_error`, `taylor_slopes`, `invariant_ratio`, `equivariance_error`, `idempotence_error` | oracles; structure; transforms and gradients; samples; measurements |
 
 ## 📖 Documentation
 

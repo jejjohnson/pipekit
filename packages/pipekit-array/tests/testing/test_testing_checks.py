@@ -31,6 +31,7 @@ from pipekit_array.testing import (
     assert_matches_oracle,
     assert_mean,
     assert_refuses_dataarrays,
+    assert_taylor,
     assert_traces,
     assert_uniform,
     assert_variance,
@@ -41,6 +42,7 @@ from pipekit_array.testing import (
     ks_critical_value,
     ks_statistic,
     oracle_error,
+    taylor_slopes,
 )
 
 
@@ -117,6 +119,8 @@ def test_the_checks_run_on_numpy_alone() -> None:
         "    lambda: t.assert_invariant(np.sum, np.sqrt, np.ones(2)),\n"
         "    lambda: t.grad_fd_error(np.sqrt, np.ones(2)),\n"
         "    lambda: t.invariant_ratio(np.sum, np.sqrt, np.ones(2)),\n"
+        "    lambda: t.assert_taylor(np.sum, np.ones(2)),\n"
+        "    lambda: t.taylor_slopes(np.sum, np.ones(2)),\n"
         "    lambda: t.assert_refuses_dataarrays(np.sqrt, np.ones(2)),\n"
         "):\n"
         "    try:\n"
@@ -419,6 +423,68 @@ def test_a_gradient_checked_at_some_entries() -> None:
         assert_grad_matches_fd(wrong_at_zero, point, indices=[0, 2])
 
 
+@needs_jax
+def test_the_taylor_slopes_of_right_derivatives() -> None:
+    import jax.numpy as jnp
+
+    point = np.linspace(0.2, 1.4, 6)
+    slopes = taylor_slopes(lambda x: jnp.sin(x).sum(), point)
+    assert slopes.shape == (3,)
+    np.testing.assert_allclose(slopes, 2.0, atol=0.05)
+    # f(x) = x·Ax / 2 has r(ε) = ε² v·Av / 2 exactly
+    root = np.random.default_rng(1).standard_normal((6, 6))
+    hessian = root @ root.T
+    slopes = taylor_slopes(lambda x: 0.5 * x @ hessian @ x, point, seed=3)
+    np.testing.assert_allclose(slopes, 2.0, atol=0.05)
+    assert_taylor(lambda x: jnp.sin(x).sum(), point)
+    # a pytree in, a pytree out
+    assert_taylor(lambda t: {"y": jnp.sin(t["u"]) * t["v"]}, {"u": X, "v": X})
+
+
+@needs_jax
+def test_a_wrong_derivative_has_a_taylor_slope_of_one() -> None:
+    import jax
+    import jax.numpy as jnp
+
+    @jax.custom_jvp
+    def wrong(x):
+        return jnp.sin(x).sum()
+
+    @wrong.defjvp
+    def _(primals, tangents):
+        (x,), (v,) = primals, tangents
+        return wrong(x), jnp.sum(2.0 * jnp.cos(x) * v)
+
+    point = np.linspace(0.2, 1.4, 6)
+    np.testing.assert_allclose(taylor_slopes(wrong, point), 1.0, atol=0.05)
+    with pytest.raises(AssertionError, match=r"slopes of log r\(eps\) are \[1\.0"):
+        assert_taylor(wrong, point)
+
+
+@needs_jax
+def test_a_linear_function_passes_on_its_zero_remainder() -> None:
+    matrix = np.random.default_rng(2).standard_normal((30, 40))
+    point = np.linspace(-1.0, 1.0, 40)
+    assert_taylor(lambda x: matrix @ x, point)
+    assert_taylor(lambda x: 3.0 * x, point)
+    assert_taylor(lambda x: matrix @ x, np.zeros(40))
+
+
+@needs_jax
+def test_the_taylor_test_runs_fn_once_per_step_and_once_for_the_jvp() -> None:
+    import jax.numpy as jnp
+
+    calls = itertools.count()
+
+    def counted(x):
+        next(calls)
+        return jnp.sin(x).sum()
+
+    steps = (1e-2, 5e-3, 2.5e-3, 1.25e-3, 6.25e-4)
+    taylor_slopes(counted, np.linspace(0.2, 1.4, 6), steps=steps)
+    assert next(calls) == len(steps) + 1
+
+
 # --- the array libraries ---
 
 
@@ -605,6 +671,7 @@ def test_a_check_of_jax_needs_the_64_bit_mode() -> None:
     for check in (
         lambda: assert_traces(toy, X),
         lambda: assert_grad_matches_fd(toy, X),
+        lambda: assert_taylor(lambda x: toy(x)[0], X),
         lambda: assert_backends_agree(toy, X, kinds=["jax"]),
     ):
         with pytest.raises(AssertionError, match="needs float64"):

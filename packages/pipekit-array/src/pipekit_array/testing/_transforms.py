@@ -1,7 +1,8 @@
 """JAX's transforms and gradients of a function, and the invariant of a flow.
 
 From functax (``tests/_harness.py``), diagnostix and sesmax-ocean
-(``tests/swm/test_conservation.py``).
+(``tests/swm/test_conservation.py``); the Taylor test from the design
+prototype of sesmax-testing.
 """
 
 from __future__ import annotations
@@ -19,10 +20,14 @@ __all__ = [
     "assert_finite_gradient",
     "assert_grad_matches_fd",
     "assert_invariant",
+    "assert_taylor",
     "assert_traces",
     "grad_fd_error",
     "invariant_ratio",
+    "taylor_slopes",
 ]
+
+_STEPS = (1e-2, 5e-3, 2.5e-3, 1.25e-3)
 
 
 def require_jax() -> Any:
@@ -293,6 +298,101 @@ def invariant_ratio(
     return 0.0 if total == 0.0 else abs(float(np.sum(products))) / total
 
 
+def assert_taylor(
+    fn: Callable[[Any], Any],
+    x: Any,
+    *,
+    min_slope: float = 1.9,
+    steps: Sequence[float] = _STEPS,
+    seed: int = 0,
+) -> None:
+    """Assert the Taylor remainder of fn at x falls as ε², along one direction.
+
+    With v a random direction of unit norm and J(x) v from one ``jax.jvp``, the
+    remainder
+
+        r(ε) = ‖f(x + ε v) - f(x) - ε J(x) v‖
+
+    is O(ε²) when the derivative is right, and O(ε) when it is wrong, so the
+    slope of log r against log ε between neighbouring steps is 2 or 1. Every
+    slope must be at least ``min_slope``; a scheme that switches on a sign, such
+    as an upwind flux, needs about 1.7. If r is below the rounding of f at every
+    step, √D·u·(‖f(x)‖ + ε‖J(x) v‖) with u the unit round-off and D the size of
+    x, f is linear and the check passes.
+    Unlike `assert_grad_matches_fd`, it never forms the Jacobian: it costs one
+    evaluation of fn per step and one ``jax.jvp``, whatever the size of x. Skips
+    without JAX.
+
+    Args:
+        fn: The function under test, which JAX can trace; it returns a scalar
+            or a pytree, whose flattened norm is taken.
+        x: The point: a float64 array, or a pytree of them.
+        min_slope: The smallest slope that passes.
+        steps: The steps ε, relative to the norm of x (or absolute at x = 0),
+            from the largest down.
+        seed: The seed of the direction v.
+
+    Raises:
+        AssertionError: If JAX's 64-bit mode is off, or a slope is below
+            ``min_slope`` or not finite; the message gives every slope and
+            remainder.
+
+    Example:
+        >>> import jax.numpy as jnp
+        >>> assert_taylor(lambda x: jnp.sin(x).sum(), np.ones(3))  # doctest: +SKIP
+    """
+    remainders, floor = _taylor(fn, x, steps, seed)
+    if np.all(remainders <= floor):
+        return
+    slopes = _slopes(steps, remainders)
+    if not np.all(slopes >= min_slope):
+        raise AssertionError(
+            f"Taylor test failed: the slopes of log r(eps) are "
+            f"{np.array2string(slopes, precision=3)}, below min_slope {min_slope}, "
+            f"for r = {np.array2string(remainders, precision=3)} at the steps "
+            f"{list(steps)}"
+        )
+
+
+def taylor_slopes(
+    fn: Callable[[Any], Any],
+    x: Any,
+    *,
+    steps: Sequence[float] = _STEPS,
+    seed: int = 0,
+) -> np.ndarray:
+    """The slopes of log r(ε) against log ε between neighbouring steps.
+
+    The measurement behind `assert_taylor`, with the remainder
+
+        r(ε) = ‖f(x + ε v) - f(x) - ε J(x) v‖
+
+    along a random direction v of unit norm. The slope between steps i and i + 1
+    is log(rᵢ / rᵢ₊₁) / log(εᵢ / εᵢ₊₁): 2 for a right derivative, 1 for a wrong
+    one, and a fall at the small end shows round-off. Skips without JAX.
+
+    Args:
+        fn: The function under test, which JAX can trace; it returns a scalar
+            or a pytree, whose flattened norm is taken.
+        x: The point: a float64 array, or a pytree of them.
+        steps: The E steps ε, relative to the norm of x (or absolute at x = 0).
+        seed: The seed of the direction v.
+
+    Returns:
+        The E - 1 slopes; NaN where a remainder is 0, as for a linear fn.
+
+    Raises:
+        AssertionError: If JAX's 64-bit mode is off.
+
+    Example:
+        >>> import jax.numpy as jnp
+        >>> taylor_slopes(lambda x: jnp.sum(x**2), np.ones(3))  # doctest: +SKIP
+        array([2., 2., 2.])
+    """
+    remainders, _ = _taylor(fn, x, steps, seed)
+    return _slopes(steps, remainders)
+
+
 def _jacobians(
     fn: Callable[[Any], Any], x: Any, eps: float, indices: Sequence[int] | None
 ) -> tuple[np.ndarray, np.ndarray, float]:
@@ -322,6 +422,44 @@ def _jacobians(
     expected = (above - below) / (2.0 * eps)
     largest = float(np.max(np.abs([above, below]), initial=0.0))
     return jacobian, expected, largest
+
+
+def _taylor(
+    fn: Callable[[Any], Any], x: Any, steps: Sequence[float], seed: int
+) -> tuple[np.ndarray, float]:
+    """The Taylor remainders r(ε) at each step, and the rounding of f."""
+    jax = require_jax()
+    flat_fn, point = _flat(jax, fn, x)
+    direction = np.random.default_rng(seed).standard_normal(point.shape[0])
+    direction = jax.numpy.asarray(
+        direction / np.linalg.norm(direction), dtype=point.dtype
+    )
+    value, tangent = jax.jvp(flat_fn, (point,), (direction,))
+    value, tangent = np.asarray(value), np.asarray(tangent)
+    scale = float(np.linalg.norm(np.asarray(point))) or 1.0
+    remainders = np.asarray(
+        [
+            np.linalg.norm(
+                np.asarray(flat_fn(point + scale * step * direction))
+                - value
+                - scale * step * tangent
+            )
+            for step in steps
+        ]
+    )
+    # the rounding of f: of a sum of D terms, at f(x) and at the largest step
+    size = float(np.linalg.norm(value)) + scale * max(steps) * float(
+        np.linalg.norm(tangent)
+    )
+    floor = float(np.finfo(value.dtype).eps) * np.sqrt(point.shape[0]) * size
+    return remainders, floor
+
+
+def _slopes(steps: Sequence[float], remainders: np.ndarray) -> np.ndarray:
+    """log(rᵢ / rᵢ₊₁) / log(εᵢ / εᵢ₊₁) between neighbouring steps."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        logs = np.log(remainders)
+    return np.diff(logs) / np.diff(np.log(np.asarray(steps, dtype=float)))
 
 
 def _on_jax(jax: Any, tree: Any) -> Any:
