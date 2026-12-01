@@ -7,7 +7,7 @@ From functax (``tests/_harness.py``), diagnostix and sesmax-ocean
 from __future__ import annotations
 
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
@@ -20,6 +20,8 @@ __all__ = [
     "assert_grad_matches_fd",
     "assert_invariant",
     "assert_traces",
+    "grad_fd_error",
+    "invariant_ratio",
 ]
 
 
@@ -97,7 +99,12 @@ def assert_traces(fn: Callable[..., Any], *args: Any, rtol: float = 1e-12) -> No
 
 
 def assert_grad_matches_fd(
-    fn: Callable[[Any], Any], x: Any, *, eps: float = 1e-6, rtol: float = 1e-6
+    fn: Callable[[Any], Any],
+    x: Any,
+    *,
+    eps: float = 1e-6,
+    rtol: float = 1e-6,
+    indices: Sequence[int] | None = None,
 ) -> None:
     """Assert ``jax.jacrev(fn)`` agrees with central finite differences at x.
 
@@ -111,35 +118,63 @@ def assert_grad_matches_fd(
         x: The point: a float64 array, or a pytree of them.
         eps: The step ε.
         rtol: The relative tolerance.
+        indices: The entries of the flattened input to check, which keeps the
+            check affordable on a long state; ``None`` checks every entry.
 
     Raises:
         AssertionError: If JAX's 64-bit mode is off, if the Jacobians differ, or
             if an entry of one is not finite; the message gives the (output,
-            input) index.
+            input) index, the input counted within ``indices`` when given.
 
     Example:
         >>> assert_grad_matches_fd(lambda x: x**2, np.ones(2))  # doctest: +SKIP
     """
-    jax = require_jax()
-    flat_fn, point = _flat(jax, fn, x)
-    jacobian = np.asarray(jax.jit(jax.jacrev(flat_fn))(point))
-
-    def beside(step: Any) -> Any:
-        return flat_fn(point + step), flat_fn(point - step)
-
-    steps = eps * jax.numpy.eye(point.shape[0], dtype=point.dtype)
-    # compiled once, with one column per input entry
-    above, below = jax.jit(jax.vmap(beside, out_axes=1))(steps)
-    above, below = np.asarray(above), np.asarray(below)
-    expected = (above - below) / (2.0 * eps)
+    jacobian, expected, largest = _jacobians(fn, x, eps, indices)
     _require_finite("derivatives", jacobian)
     # a NaN scale would let every entry pass
     _require_finite("finite differences", expected)
     scale = float(np.max(np.abs(expected), initial=0.0))
     # the rounding of f, divided by the step: it is what is left at a minimum
-    largest = float(np.max(np.abs([above, below]), initial=0.0))
     noise = float(np.finfo(expected.dtype).eps) * largest / eps
     assert_matches_oracle(jacobian, expected, rtol=0.0, atol=rtol * scale + noise)
+
+
+def grad_fd_error(
+    fn: Callable[[Any], Any],
+    x: Any,
+    *,
+    eps: float = 1e-6,
+    indices: Sequence[int] | None = None,
+) -> float:
+    """The relative error max |J - J_fd| / max |J_fd| of JAX's Jacobian at x.
+
+    The measurement behind `assert_grad_matches_fd`: J from ``jax.jacrev`` (or
+    ``jax.jvp`` for the columns in ``indices``) and J_fd from central finite
+    differences with step ε. It is about ε² for a smooth function, and near 1 for
+    a gradient that is cut. If J_fd is 0 everywhere, the error is absolute.
+    Skips without JAX.
+
+    Args:
+        fn: The function under test, which JAX can trace.
+        x: The point: a float64 array, or a pytree of them.
+        eps: The step ε.
+        indices: The entries of the flattened input to check; ``None`` checks
+            every entry.
+
+    Returns:
+        The relative error; NaN or infinite if a derivative is not finite.
+
+    Raises:
+        AssertionError: If JAX's 64-bit mode is off.
+
+    Example:
+        >>> grad_fd_error(lambda x: x**2, np.ones(2)) < 1e-8  # doctest: +SKIP
+        True
+    """
+    jacobian, expected, _ = _jacobians(fn, x, eps, indices)
+    error = float(np.max(np.abs(jacobian - expected), initial=0.0))
+    scale = float(np.max(np.abs(expected), initial=0.0))
+    return error if scale == 0.0 else error / scale
 
 
 def assert_finite_gradient(
@@ -210,6 +245,41 @@ def assert_invariant(
         >>> x = np.random.default_rng(0).standard_normal(8)
         >>> assert_invariant(jnp.sum, centred, x)  # doctest: +SKIP
     """
+    ratio = invariant_ratio(functional, field, x)
+    if not ratio <= rtol:
+        raise AssertionError(
+            f"invariant test failed: conservation ratio "
+            f"rho = |sum g f| / sum |g f| = {ratio:.3e} > rtol {rtol}"
+        )
+
+
+def invariant_ratio(
+    functional: Callable[[Any], Any], field: Callable[[Any], Any], x: Any
+) -> float:
+    """The conservation ratio rho = |∑ᵢ gᵢ fᵢ| / ∑ᵢ |gᵢ fᵢ|, g = ∇C(x), f = field(x).
+
+    The measurement behind `assert_invariant`. It lies in [0, 1], has no units,
+    and is 0 in exact arithmetic when the field conserves the functional; it is
+    0 when every product is 0. Skips without JAX.
+
+    Args:
+        functional: C, a scalar function of the state, which JAX can trace.
+        field: f, the tendency; it returns a tree of the state's shape.
+        x: The state: a float64 array, or a pytree of them.
+
+    Returns:
+        rho; NaN if a product is not finite.
+
+    Raises:
+        AssertionError: If JAX's 64-bit mode is off, or the field's size
+            differs from the state's.
+
+    Example:
+        >>> import jax.numpy as jnp
+        >>> x = np.array([1.0, 2.0])
+        >>> invariant_ratio(jnp.sum, jnp.ones_like, x)  # doctest: +SKIP
+        1.0
+    """
     jax = require_jax()
     point, unravel = jax.flatten_util.ravel_pytree(_on_jax(jax, x))
     gradient = np.asarray(jax.grad(lambda flat: functional(unravel(flat)))(point))
@@ -220,12 +290,38 @@ def assert_invariant(
         )
     products = gradient * tendency
     total = float(np.sum(np.abs(products)))
-    ratio = 0.0 if total == 0.0 else abs(float(np.sum(products))) / total
-    if not ratio <= rtol:
-        raise AssertionError(
-            f"invariant test failed: conservation ratio "
-            f"rho = |sum g f| / sum |g f| = {ratio:.3e} > rtol {rtol}"
-        )
+    return 0.0 if total == 0.0 else abs(float(np.sum(products))) / total
+
+
+def _jacobians(
+    fn: Callable[[Any], Any], x: Any, eps: float, indices: Sequence[int] | None
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """JAX's Jacobian, its central differences, and max |f| beside x.
+
+    The columns are the entries of the flattened input in ``indices``, or all.
+    """
+    jax = require_jax()
+    flat_fn, point = _flat(jax, fn, x)
+    basis = jax.numpy.eye(point.shape[0], dtype=point.dtype)
+    if indices is None:
+        jacobian = np.asarray(jax.jit(jax.jacrev(flat_fn))(point))
+    else:
+        basis = basis[np.asarray(indices, dtype=int)]
+
+        def column(tangent: Any) -> Any:
+            return jax.jvp(flat_fn, (point,), (tangent,))[1]
+
+        jacobian = np.asarray(jax.jit(jax.vmap(column, out_axes=1))(basis))
+
+    def beside(step: Any) -> Any:
+        return flat_fn(point + step), flat_fn(point - step)
+
+    # compiled once, with one column per input entry
+    above, below = jax.jit(jax.vmap(beside, out_axes=1))(eps * basis)
+    above, below = np.asarray(above), np.asarray(below)
+    expected = (above - below) / (2.0 * eps)
+    largest = float(np.max(np.abs([above, below]), initial=0.0))
+    return jacobian, expected, largest
 
 
 def _on_jax(jax: Any, tree: Any) -> Any:
