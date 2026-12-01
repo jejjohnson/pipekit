@@ -1,6 +1,7 @@
-"""JAX's transforms and gradients of a function.
+"""JAX's transforms and gradients of a function, and the invariant of a flow.
 
-From functax (``tests/_harness.py``) and diagnostix.
+From functax (``tests/_harness.py``), diagnostix and sesmax-ocean
+(``tests/swm/test_conservation.py``).
 """
 
 from __future__ import annotations
@@ -14,7 +15,12 @@ import numpy as np
 from pipekit_array.testing._oracles import assert_matches_oracle
 
 
-__all__ = ["assert_finite_gradient", "assert_grad_matches_fd", "assert_traces"]
+__all__ = [
+    "assert_finite_gradient",
+    "assert_grad_matches_fd",
+    "assert_invariant",
+    "assert_traces",
+]
 
 
 def require_jax() -> Any:
@@ -162,6 +168,64 @@ def assert_finite_gradient(
     jacobian = np.asarray(jax.jit(jax.jacrev(flat_fn))(point))
     chosen = True if where is None else np.ravel(np.broadcast_to(where, np.shape(x)))
     _require_finite("derivatives", jacobian, where=chosen)
+
+
+def assert_invariant(
+    functional: Callable[[Any], Any],
+    field: Callable[[Any], Any],
+    x: Any,
+    *,
+    rtol: float = 1e-14,
+) -> None:
+    """Assert a field conserves a functional: dC/dt = ⟨∇C(x), f(x)⟩ = 0.
+
+    With g = ∇C(x) from ``jax.grad`` and f = field(x), the conservation ratio
+
+        rho = |∑ᵢ gᵢ fᵢ| / ∑ᵢ |gᵢ fᵢ|
+
+    lies in [0, 1], has no units, and is 0 in exact arithmetic for an invariant.
+    It must not exceed ``rtol``; if every product is 0, the check passes. A sum
+    of n terms of mixed sign leaves an error near √n times the unit round-off, so
+    the default suits float64. A nonlinear invariant, such as an energy, needs
+    nothing more, since ``jax.grad`` gives g. Skips without JAX.
+
+    Pass a state that is random in every entry: a smooth or resting state hides a
+    wrong stencil behind a small tendency.
+
+    Args:
+        functional: C, a scalar function of the state, which JAX can trace.
+        field: f, the tendency; it returns a tree of the state's shape.
+        x: The state: a float64 array, or a pytree of them.
+        rtol: The tolerance of rho.
+
+    Raises:
+        AssertionError: If JAX's 64-bit mode is off, the field's size differs
+            from the state's, or rho exceeds ``rtol`` or is not finite; the message
+            gives rho.
+
+    Example:
+        >>> import jax.numpy as jnp
+        >>> def centred(x):  # a centred difference in a periodic box
+        ...     return jnp.roll(x, -1) - jnp.roll(x, 1)
+        >>> x = np.random.default_rng(0).standard_normal(8)
+        >>> assert_invariant(jnp.sum, centred, x)  # doctest: +SKIP
+    """
+    jax = require_jax()
+    point, unravel = jax.flatten_util.ravel_pytree(_on_jax(jax, x))
+    gradient = np.asarray(jax.grad(lambda flat: functional(unravel(flat)))(point))
+    tendency = np.asarray(jax.flatten_util.ravel_pytree(field(unravel(point)))[0])
+    if tendency.shape != gradient.shape:
+        raise AssertionError(
+            f"the field has {tendency.size} entries, the state {gradient.size}"
+        )
+    products = gradient * tendency
+    total = float(np.sum(np.abs(products)))
+    ratio = 0.0 if total == 0.0 else abs(float(np.sum(products))) / total
+    if not ratio <= rtol:
+        raise AssertionError(
+            f"invariant test failed: conservation ratio "
+            f"rho = |sum g f| / sum |g f| = {ratio:.3e} > rtol {rtol}"
+        )
 
 
 def _on_jax(jax: Any, tree: Any) -> Any:

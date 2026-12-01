@@ -1,17 +1,25 @@
-"""Comparisons with a reference: an oracle, and the adjoint of a linear map.
+"""Comparisons with a reference: an oracle, the adjoint of a linear map, and
+the structure of a function (equivariance and idempotence).
 
-From functax (``tests/_harness.py``), by way of radiomax and diagnostix.
+From functax (``tests/_harness.py``), by way of radiomax and diagnostix, and
+from sesmax-ocean (``tests/swm/test_shift.py``).
 """
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 
 
-__all__ = ["assert_adjoint", "assert_matches_oracle"]
+__all__ = [
+    "assert_adjoint",
+    "assert_equivariant",
+    "assert_idempotent",
+    "assert_matches_oracle",
+]
 
 
 def assert_matches_oracle(
@@ -142,3 +150,143 @@ def assert_adjoint(
             f"dot-product test failed: <Hx, r> = {lhs!r}, <x, H^T r> = {rhs!r}, "
             f"relative error {abs(lhs - rhs) / scale:.3e} > rtol {rtol}"
         )
+
+
+def assert_equivariant(
+    fn: Callable[[Any], Any],
+    transform: Callable[[Any], Any],
+    x: Any,
+    *,
+    transform_out: Callable[[Any], Any] | None = None,
+    rtol: float = 1e-13,
+) -> None:
+    """Assert f(S x) = S' f(x): the function commutes with a transform.
+
+    The error max |f(S x) - S' f(x)| must not exceed ``rtol`` · max |f(x)|, the
+    maxima taken over every entry of every leaf. Translation in a periodic box is
+    S = S', a roll; a reflection of a vector field needs another S'. It runs on any
+    array library, and on pytrees (dicts, lists and tuples, and any pytree of JAX
+    once JAX is imported).
+
+    Pass a state that is random in every entry: a smooth or resting state hides a
+    wrong stencil behind a small output.
+
+    Args:
+        fn: f, the function under test.
+        transform: S, the transform of the input.
+        x: The point, an array or a pytree of them.
+        transform_out: S', the transform of the output; ``None`` uses S.
+        rtol: The tolerance, relative to max |f(x)|.
+
+    Raises:
+        AssertionError: If the outputs have different structures or shapes, or
+            the relative error exceeds ``rtol`` or is not finite.
+
+    Example:
+        >>> import numpy as np
+        >>> def laplacian(x):
+        ...     return np.roll(x, 1) - 2.0 * x + np.roll(x, -1)
+        >>> x = np.random.default_rng(0).standard_normal(8)
+        >>> assert_equivariant(laplacian, lambda x: np.roll(x, 3), x)
+    """
+    transform_out = transform if transform_out is None else transform_out
+    output = fn(x)
+    error, scale = _relative_difference(fn(transform(x)), transform_out(output), output)
+    if not error <= rtol * scale:
+        raise AssertionError(
+            f"equivariance test failed: max |f(S x) - S' f(x)| = {error:.3e} > "
+            f"rtol {rtol} * max |f(x)| = {rtol * scale:.3e}"
+        )
+
+
+def assert_idempotent(fn: Callable[[Any], Any], x: Any, *, rtol: float = 1e-14) -> None:
+    """Assert B(B(x)) = B(x): the function is a projection.
+
+    The error max |B(B(x)) - B(x)| must not exceed ``rtol`` · max |B(x)|. A fill of
+    ghost cells, or a projection onto a constraint, must pass. It runs on any array
+    library, and on pytrees as `assert_equivariant` does.
+
+    Pass a state that is random in every entry, so that B has something to change.
+
+    Args:
+        fn: B, the function under test.
+        x: The point, an array or a pytree of them.
+        rtol: The tolerance, relative to max |B(x)|.
+
+    Raises:
+        AssertionError: If the outputs have different structures or shapes, or
+            the relative error exceeds ``rtol`` or is not finite.
+
+    Example:
+        >>> import numpy as np
+        >>> x = np.random.default_rng(0).standard_normal(8)
+        >>> assert_idempotent(lambda x: np.clip(x, -0.5, 0.5), x)
+    """
+    once = fn(x)
+    error, scale = _relative_difference(fn(once), once, once)
+    if not error <= rtol * scale:
+        raise AssertionError(
+            f"idempotence test failed: max |B(B(x)) - B(x)| = {error:.3e} > "
+            f"rtol {rtol} * max |B(x)| = {rtol * scale:.3e}"
+        )
+
+
+def _relative_difference(
+    actual: Any, expected: Any, reference: Any
+) -> tuple[float, float]:
+    """max |actual - expected| and max |reference|, over every leaf of the trees."""
+    actual_leaves, actual_structure = _flatten(actual)
+    expected_leaves, expected_structure = _flatten(expected)
+    if actual_structure != expected_structure:
+        raise AssertionError(f"tree {actual_structure} != {expected_structure}")
+    for index, (got, want) in enumerate(
+        zip(actual_leaves, expected_leaves, strict=True)
+    ):
+        if _shape(got) != _shape(want):
+            raise AssertionError(f"leaf {index}: shape {_shape(got)} != {_shape(want)}")
+    error = max(
+        (
+            _largest(got - want)
+            for got, want in zip(actual_leaves, expected_leaves, strict=True)
+        ),
+        default=0.0,
+    )
+    scale = max((_largest(leaf) for leaf in _flatten(reference)[0]), default=0.0)
+    return error, scale
+
+
+def _flatten(tree: Any) -> tuple[list[Any], Any]:
+    """The leaves of a tree, and its structure to compare with another's."""
+    jax = sys.modules.get("jax")
+    if jax is not None:
+        leaves, structure = jax.tree_util.tree_flatten(tree)
+        return leaves, structure
+    if isinstance(tree, dict):
+        keys = sorted(tree)
+        parts = [_flatten(tree[key]) for key in keys]
+        return [leaf for part in parts for leaf in part[0]], (
+            "dict",
+            tuple(keys),
+            tuple(part[1] for part in parts),
+        )
+    if isinstance(tree, (tuple, list)):
+        parts = [_flatten(value) for value in tree]
+        return [leaf for part in parts for leaf in part[0]], (
+            type(tree).__name__,
+            tuple(part[1] for part in parts),
+        )
+    return [tree], "*"
+
+
+def _largest(array: Any) -> float:
+    """max |a| in the array's own library, so that no device is left; NaN if any is."""
+    if 0 in _shape(array):
+        return 0.0
+    namespace = getattr(array, "__array_namespace__", None)
+    xp = np if namespace is None else namespace()
+    return float(xp.max(xp.abs(array)))
+
+
+def _shape(array: Any) -> tuple[int, ...]:
+    """The shape of an array of any library, or of a Python number."""
+    return tuple(array.shape) if hasattr(array, "shape") else np.shape(array)

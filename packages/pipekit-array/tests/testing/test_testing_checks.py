@@ -16,14 +16,17 @@ pytest.importorskip("array_api_compat")
 strict = pytest.importorskip("array_api_strict")
 
 import numpy as np
-from pipekit_array.arrays import floating_inputs, like
+from pipekit_array.arrays import floating_inputs, like, table_like
 from pipekit_array.kernels import elementwise
 from pipekit_array.testing import (
     array_kinds,
     assert_adjoint,
     assert_backends_agree,
+    assert_equivariant,
     assert_finite_gradient,
     assert_grad_matches_fd,
+    assert_idempotent,
+    assert_invariant,
     assert_matches_oracle,
     assert_mean,
     assert_refuses_dataarrays,
@@ -105,6 +108,7 @@ def test_the_checks_run_on_numpy_alone() -> None:
         "    lambda: t.assert_traces(np.sqrt, np.ones(2)),\n"
         "    lambda: t.assert_grad_matches_fd(np.sqrt, np.ones(2)),\n"
         "    lambda: t.assert_finite_gradient(np.sqrt, np.ones(2)),\n"
+        "    lambda: t.assert_invariant(np.sum, np.sqrt, np.ones(2)),\n"
         "    lambda: t.assert_refuses_dataarrays(np.sqrt, np.ones(2)),\n"
         "):\n"
         "    try:\n"
@@ -179,6 +183,151 @@ def test_the_adjoint_of_the_wrong_matrix() -> None:
         assert_adjoint(lambda x: h @ x, lambda r: r, 4, 3)
     with pytest.raises(AssertionError, match="H x has shape"):
         assert_adjoint(lambda x: x, lambda r: h.T @ r, 4, 3)
+
+
+# --- the structure of a function ---
+
+STATE = np.random.default_rng(1).standard_normal((8, 12))
+
+
+def centred(x, xp=np):
+    """A centred difference along the first axis of a periodic box."""
+    return xp.roll(x, -1, axis=0) - xp.roll(x, 1, axis=0)
+
+
+def second_difference(x, xp=np):
+    """A periodic second difference along the last axis."""
+    return xp.roll(x, 1, axis=-1) - 2.0 * x + xp.roll(x, -1, axis=-1)
+
+
+def one_wrong_column(x, xp=np):
+    """The periodic second difference, halved in column 3."""
+    second = second_difference(x, xp)
+    weight = np.ones(x.shape[-1])
+    weight[3] = 0.5
+    return second * table_like(weight, x, xp)
+
+
+@needs_jax
+def test_a_conserving_field_and_one_with_a_wrong_edge_row() -> None:
+    import jax.numpy as jnp
+
+    def wrong_edge(x):
+        return centred(x, jnp).at[-1].multiply(0.5)
+
+    assert_invariant(jnp.sum, lambda x: centred(x, jnp), STATE)
+    # a nonlinear invariant: an antisymmetric field also conserves 1/2 sum x^2
+    assert_invariant(lambda x: 0.5 * jnp.sum(x**2), lambda x: centred(x, jnp), STATE)
+    with pytest.raises(AssertionError, match=r"rho = .* > rtol 1e-14"):
+        assert_invariant(jnp.sum, wrong_edge, STATE)
+
+
+@needs_jax
+def test_an_invariant_of_a_pytree_and_of_a_resting_state() -> None:
+    import jax.numpy as jnp
+
+    state = {"h": STATE, "u": STATE[::-1]}
+
+    def tendency(s):
+        return {"h": centred(s["h"], jnp), "u": 3.0 * s["u"]}
+
+    assert_invariant(lambda s: jnp.sum(s["h"]), tendency, state)
+    with pytest.raises(AssertionError, match="rho"):
+        assert_invariant(lambda s: jnp.sum(s["u"]), tendency, state)
+    # every product is zero: nothing to conserve, so it passes
+    assert_invariant(jnp.sum, lambda x: 0.0 * x, STATE)
+    with pytest.raises(AssertionError, match="entries"):
+        assert_invariant(jnp.sum, lambda x: x[0], STATE)
+
+
+def test_a_periodic_stencil_and_one_with_a_wrong_column() -> None:
+    def shift(x):
+        return np.roll(x, 5, axis=-1)
+
+    assert_equivariant(second_difference, shift, STATE)
+    with pytest.raises(AssertionError, match="equivariance test failed"):
+        assert_equivariant(one_wrong_column, shift, STATE)
+
+
+def test_a_reflection_needs_its_own_output_transform() -> None:
+    # f(flip x) = -flip f(x) for a centred difference
+    assert_equivariant(centred, np.flipud, STATE, transform_out=lambda y: -np.flipud(y))
+    with pytest.raises(AssertionError, match="equivariance"):
+        assert_equivariant(centred, np.flipud, STATE)
+
+
+def test_a_projection_and_a_contraction() -> None:
+    assert_idempotent(lambda x: np.clip(x, -0.5, 0.5), STATE)
+    with pytest.raises(AssertionError, match="idempotence test failed"):
+        assert_idempotent(lambda x: 0.5 * x, STATE)
+
+
+def test_structure_checks_of_pytrees() -> None:
+    state = {"h": STATE, "uv": (STATE, 2.0 * STATE)}
+
+    def roll_all(tree):
+        return {
+            "h": np.roll(tree["h"], 2, 0),
+            "uv": tuple(np.roll(a, 2, 0) for a in tree["uv"]),
+        }
+
+    def tendency(tree):
+        return {"h": centred(tree["h"]), "uv": tuple(centred(a) for a in tree["uv"])}
+
+    assert_equivariant(tendency, roll_all, state)
+    assert_idempotent(lambda tree: {"h": np.abs(tree["h"]), "uv": tree["uv"]}, state)
+    with pytest.raises(AssertionError, match="idempotence"):
+        assert_idempotent(
+            lambda tree: {"h": tree["h"], "uv": (tree["uv"][1], tree["uv"][0])}, state
+        )
+    with pytest.raises(AssertionError, match="tree"):
+        assert_equivariant(
+            lambda tree: tree["h"],
+            lambda tree: tree,
+            state,
+            transform_out=lambda y: [y],
+        )
+
+
+def test_structure_checks_refuse_nan_and_another_shape() -> None:
+    with pytest.raises(AssertionError, match="idempotence"):
+        assert_idempotent(lambda x: x * np.nan, STATE)
+    with pytest.raises(AssertionError, match="shape"):
+        assert_equivariant(
+            lambda x: x, lambda x: x, STATE, transform_out=lambda y: y[:-1]
+        )
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [kind for kind in array_kinds() if kind.name != "xarray"],
+    ids=lambda kind: kind.name,
+)
+def test_structure_checks_on_every_library(kind) -> None:
+    x = kind.make(STATE)
+
+    def stencil(x):
+        xp, (x,) = floating_inputs(x)
+        return second_difference(x, xp)
+
+    def wrong(x):
+        xp, (x,) = floating_inputs(x)
+        return one_wrong_column(x, xp)
+
+    def clip(x):
+        xp, (x,) = floating_inputs(x)
+        return xp.clip(x, -0.5, 0.5)
+
+    def shift(x):
+        xp, (x,) = floating_inputs(x)
+        return xp.roll(x, 5, axis=-1)
+
+    assert_equivariant(stencil, shift, x)
+    assert_idempotent(clip, x)
+    with pytest.raises(AssertionError, match="equivariance"):
+        assert_equivariant(wrong, shift, x)
+    with pytest.raises(AssertionError, match="idempotence"):
+        assert_idempotent(lambda x: 0.5 * x, x)
 
 
 # --- the array libraries ---
