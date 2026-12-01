@@ -30,6 +30,7 @@ from pipekit_array.testing import (
     assert_invariant,
     assert_matches_oracle,
     assert_mean,
+    assert_order,
     assert_refuses_dataarrays,
     assert_taylor,
     assert_traces,
@@ -41,6 +42,7 @@ from pipekit_array.testing import (
     invariant_ratio,
     ks_critical_value,
     ks_statistic,
+    observed_order,
     oracle_error,
     taylor_slopes,
 )
@@ -483,6 +485,64 @@ def test_the_taylor_test_runs_fn_once_per_step_and_once_for_the_jvp() -> None:
     steps = (1e-2, 5e-3, 2.5e-3, 1.25e-3, 6.25e-4)
     taylor_slopes(counted, np.linspace(0.2, 1.4, 6), steps=steps)
     assert next(calls) == len(steps) + 1
+
+
+# --- the order of convergence ---
+
+
+@pytest.mark.parametrize("order", [1, 2, 4])
+def test_the_observed_order_of_errors_c_delta_to_the_p(order) -> None:
+    spacings = 0.1 / 2.0 ** np.arange(5)
+    orders = observed_order(3.0 * spacings**order)
+    np.testing.assert_allclose(orders, order, rtol=0.0, atol=1e-12)
+    # a ratio of 3 between levels
+    orders = observed_order(3.0 * (0.1 / 3.0 ** np.arange(4)) ** order, ratio=3.0)
+    np.testing.assert_allclose(orders, order, rtol=0.0, atol=1e-12)
+
+
+def _decay_error(step: str, dt: float) -> float:
+    """|x(1) - e⁻¹| for x' = -x, x(0) = 1, by Euler or Heun with step dt."""
+    x = 1.0
+    for _ in range(round(1.0 / dt)):
+        if step == "euler":
+            x = x - dt * x
+        else:
+            guess = x - dt * x
+            x = x - 0.5 * dt * (x + guess)
+    return abs(x - np.exp(-1.0))
+
+
+@pytest.mark.parametrize(("step", "order"), [("euler", 1), ("heun", 2)])
+def test_euler_and_heun_converge_with_their_orders(step, order) -> None:
+    errors = [_decay_error(step, 0.1 / 2**level) for level in range(4)]
+    assert abs(observed_order(errors)[-1] - order) < 0.2
+    assert_order(errors, expected=order, at_least=False)
+    # Euler is not second order, and Heun not third
+    with pytest.raises(AssertionError, match="last observed order is"):
+        assert_order(errors, expected=order + 1)
+
+
+def test_an_order_above_the_expected_one() -> None:
+    errors = 1e-3 * (0.5 ** np.arange(4)) ** 3
+    assert_order(errors, expected=2)
+    with pytest.raises(AssertionError, match=r"not 2 \+- 0\.2; the orders are"):
+        assert_order(errors, expected=2, at_least=False)
+
+
+@pytest.mark.parametrize(
+    ("errors", "message"),
+    [
+        ([1e-2, 0.0, 1e-4], "error at level 1 is 0.0"),
+        ([1e-2, 1e-3, np.nan], "error at level 2 is nan"),
+        ([np.inf, 1e-3], "error at level 0 is inf"),
+        ([1e-2], "two errors or more"),
+    ],
+)
+def test_an_order_needs_positive_finite_errors(errors, message) -> None:
+    with pytest.raises(AssertionError, match=message):
+        observed_order(errors)
+    with pytest.raises(AssertionError, match=message):
+        assert_order(errors, expected=1)
 
 
 # --- the array libraries ---
