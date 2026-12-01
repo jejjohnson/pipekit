@@ -2,6 +2,9 @@
 
 They ship in the wheel, so that a library tests itself with one call instead of
 copying the check. Each raises `AssertionError`, saying where and by how much.
+A check of a number has a twin that returns what it measured, for a notebook or
+a run report: `oracle_error`, `adjoint_error`, `equivariance_error`,
+`idempotence_error`, `grad_fd_error` and `invariant_ratio`.
 
 - **Contracts** of a carrier library (gates PK-K1 and PK-K4): `check_adapter`
   and `check_kernel_op`.
@@ -36,10 +39,14 @@ from pipekit_array.testing._carriers import (
     values_of,
 )
 from pipekit_array.testing._oracles import (
+    adjoint_error,
     assert_adjoint,
     assert_equivariant,
     assert_idempotent,
     assert_matches_oracle,
+    equivariance_error,
+    idempotence_error,
+    oracle_error,
 )
 from pipekit_array.testing._samples import (
     assert_mean,
@@ -53,6 +60,8 @@ from pipekit_array.testing._transforms import (
     assert_grad_matches_fd,
     assert_invariant,
     assert_traces,
+    grad_fd_error,
+    invariant_ratio,
 )
 
 
@@ -60,6 +69,7 @@ __all__ = [
     "DIMS",
     "LABELS",
     "ArrayKind",
+    "adjoint_error",
     "array_kinds",
     "assert_adjoint",
     "assert_backends_agree",
@@ -76,7 +86,12 @@ __all__ = [
     "assert_variance",
     "check_adapter",
     "check_kernel_op",
+    "equivariance_error",
+    "grad_fd_error",
+    "idempotence_error",
+    "invariant_ratio",
     "ks_critical_value",
     "ks_statistic",
+    "oracle_error",
     "values_of",
 ]
