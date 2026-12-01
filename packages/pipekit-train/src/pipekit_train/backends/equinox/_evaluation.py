@@ -79,7 +79,7 @@ def _evaluate(
             aux = _padded_eval_step(model, padded, batch_key, valid, task)
         else:
             aux = _eval_step(model, batch, batch_key, task)
-        size = len(batch[0])
+        size = len(jax.tree.leaves(batch[0])[0])
         for k, v in aux.items():
             sums[k] = sums.get(k, 0.0) + float(np.asarray(v)) * size
         n += size

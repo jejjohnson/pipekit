@@ -1194,16 +1194,22 @@ def test_pytree_samples_train(kind: str) -> None:
     TrainingLoop(
         model_op=EquinoxModelOp(model),
         dataset=dataset,
+        # 12 validation rows: one full batch of 8 and a short one of 4
+        val_dataset=ArrayDataset(
+            _Pair(x=inputs.x[:12], w=inputs.w[:12]), targets[:12], split="val"
+        ),
         task=_WeightedTask(),
         optimizer_config={"name": "adam", "lr": 5e-2},
         max_steps=60,
         batch_size=8,
+        eval_every_n_steps=30,
         callbacks=(history,),
     ).run()
 
     steps, losses = history.series("loss")
     assert steps == list(range(1, 61))
     assert losses[-1] < 0.1 * losses[0]
+    assert history.series("loss", split="eval")[0] == [30, 60]
 
 
 def test_history_records_eval_and_resets_on_a_rerun() -> None:
