@@ -258,7 +258,7 @@ families, drawn from the existing `Unit × Lens` taxonomy:
 
 | Lens (existing axis) | Land-extremes scorer | Status |
 |----------------------|----------------------|--------|
-| **Probabilistic (Statistic)** — *tail* | return-level coverage at high quantiles (`xtremax` `*_return_level`); threshold-weighted CRPS (twCRPS); quantile loss at τ→1; SBC of the **GMST coefficient** vs the oracle | return levels from `xtremax`; twCRPS *new* (extends `properscoring`) |
+| **Probabilistic (Statistic)** — *tail* | return-level coverage at high quantiles (`xtremax` `*_return_level`); threshold-weighted CRPS (twCRPS); quantile loss at τ→1; SBC of the **GMST coefficient** vs the oracle | return levels from `xtremax`; twCRPS `diagnostix.skill.threshold_weighted_crps` (diagnostix#81) |
 | **Detection (Event)** | exceedance hit/miss/false-alarm (POD / FAR / CSI / extremal dependence index) on the event pattern | *new* scorer (→ `xrtoolz.events`); exceedances from `xtremax.extraction` |
 | **Point-process residuals (Event)** | time-rescaling theorem → inter-event uniformity (KS); spatial K-function / pair-correlation vs theoretical | `xtremax.point_processes` (`time_rescaling_residuals`, `ks_statistic_exp1`, `csr_ripleys_k`/`csr_l_function`/`csr_pair_correlation`, `GoodnessOfFit`) |
 | **Physical-constraint (Budget)** | CC-scaling monotonicity (precip tail ↑ ~7 %/°C); geostrophic/hydrostatic balance residuals; moisture-budget closure; soil-moisture–temperature consistency (§4) | *new*; reuse `xrtoolz` balance ops |
@@ -310,7 +310,7 @@ The `Task` declares which protocol is active; the `reference` table from
 | MCMC oracle + SVI fast inference + amortized head | NumPyro NUTS/SVI on `xtremax` models; `pyrox` (reused) |
 | Physical-balance constraint scorers (geostrophic, hydrostatic, lapse) | reuse `xrtoolz.ocn`/`atm` operators |
 | Point-process residual + Detection scorers | `xtremax.point_processes` residual primitives; Detection *new* → `xrtoolz.events` |
-| EVT/PP probabilistic scorers (return-level coverage, twCRPS) | return levels from `xtremax`; twCRPS *new* → `pipekit-evaluate` `metrics/` |
+| EVT/PP probabilistic scorers (return-level coverage, twCRPS) | return levels from `xtremax`; twCRPS `diagnostix.skill.threshold_weighted_crps` (diagnostix#81) |
 | Protocols + runner | `pipekit-evaluate` (unchanged) |
 
 The genuinely new code is narrow: the `pipekit-evaluate` tail/Detection
