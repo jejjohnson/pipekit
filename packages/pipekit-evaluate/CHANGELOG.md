@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.0](https://github.com/jejjohnson/pipekit/compare/pipekit-evaluate-v0.3.1...pipekit-evaluate-v0.4.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
+* **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
+* **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
+* **evaluate:** pipekit-evaluate[xskill] and pipekit-evaluate[proper] no longer exist; install xskillscore or properscoring directly if a scorer of yours wraps them.
+
+### Features
+
+* **evaluate:** a MetricScorer takes its default tags from the metric ([#351](https://github.com/jejjohnson/pipekit/issues/351)) ([95190de](https://github.com/jejjohnson/pipekit/commit/95190dec902017e8eb02397794fb745613ee78e6)), closes [#345](https://github.com/jejjohnson/pipekit/issues/345)
+* **evaluate:** an Estimate's draws are on the leading axis, the member axis of an ensemble score ([#352](https://github.com/jejjohnson/pipekit/issues/352)) ([1969d53](https://github.com/jejjohnson/pipekit/commit/1969d536bb0da024cecb00f9af00bc52e50fc81a))
+
+
+### Documentation
+
+* **evaluate:** the design pages send formulas to diagnostix and xrops, and a decision records the rule ([#350](https://github.com/jejjohnson/pipekit/issues/350)) ([5814668](https://github.com/jejjohnson/pipekit/commit/581466883ae565a36f0905b1115848ee6266558c)), closes [#343](https://github.com/jejjohnson/pipekit/issues/343)
+
+
+### Miscellaneous
+
+* **evaluate:** drop the unused scipy dependency and the xskill and proper extras ([#349](https://github.com/jejjohnson/pipekit/issues/349)) ([0210e42](https://github.com/jejjohnson/pipekit/commit/0210e42cac51080b622e2c5c6b3d2384f471b4f6)), closes [#344](https://github.com/jejjohnson/pipekit/issues/344)
+
 ## [0.3.1](https://github.com/jejjohnson/pipekit/compare/pipekit-evaluate-v0.3.0...pipekit-evaluate-v0.3.1) (2026-11-26)
 
 
