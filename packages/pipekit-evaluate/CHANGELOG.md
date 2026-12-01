@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/jejjohnson/pipekit/compare/pipekit-evaluate-v0.4.0...pipekit-evaluate-v0.4.1) (2026-12-01)
+
+
+### Features
+
+* **evaluate:** rank the methods of an EvaluationReport ([#356](https://github.com/jejjohnson/pipekit/issues/356)) ([a949e3c](https://github.com/jejjohnson/pipekit/commit/a949e3c541b38a1210d733fad4e8ea8932193a95)), closes [#354](https://github.com/jejjohnson/pipekit/issues/354)
+
 ## [0.4.0](https://github.com/jejjohnson/pipekit/compare/pipekit-evaluate-v0.3.1...pipekit-evaluate-v0.4.0) (2026-12-01)
 
 
