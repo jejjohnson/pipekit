@@ -23,6 +23,7 @@ pipekit-ops (O17), pipekit-array (A30) and pipekit-train (D17) are areas too.
 **Decision (1 Dec 2026):** if it has a formula, it does not belong in pipekit-evaluate.
 diagnostix computes a score on arrays (`diagnostix.skill`), `xrops.metrics` maps xarray dims onto diagnostix's axes and tags its operators with `unit` and `lens`, and pipekit-evaluate tags, reports and benchmarks.
 A score a pilot needs and the stack lacks is filed in diagnostix, with an `xrops.metrics` wrapper in geotoolz if it needs one.
+A formula that a lower library already names is used from there; E2 does not move it.
 
 | Score | Home | State |
 |---|---|---|
@@ -32,9 +33,16 @@ A score a pilot needs and the stack lacks is filed in diagnostix, with an `xrops
 | PSD score, resolved scale, band RMSE | `diagnostix.skill` | Shipped |
 | Geostrophic imbalance, divergence, density inversion | `diagnostix.skill` | Shipped |
 | SBC ranks and their KS statistic | `diagnostix.skill` | [diagnostix#74](https://github.com/jejjohnson/diagnostix/issues/74) |
-| Posterior distance to the oracle (C2ST, MMD, sliced Wasserstein) | `diagnostix.skill`, by this rule | Not filed |
+| Posterior distance to the oracle: MMD, energy distance | kernellib (`mmd_squared`, `energy_distance`) | Shipped |
+| Posterior distance to the oracle: sliced Wasserstein, C2ST | Home open, see [diagnostix#85](https://github.com/jejjohnson/diagnostix/issues/85) | Not filed |
 | Triple collocation, change of support, effective resolution | `diagnostix.skill`, by this rule | Not filed |
 | Transfer to another pilot | The pilot's own `Task` | Not a formula |
+
+The owner settled the formulas that xrops already holds in [diagnostix#85](https://github.com/jejjohnson/diagnostix/issues/85) (1 Dec 2026).
+Segmented PSD, CSD and coherence move to `diagnostix.spectra` (diagnostix#87), and `gradient_difference` and `phase_shift_error` move to `diagnostix.skill` (diagnostix#88).
+`rank_methods` moves to pipekit-evaluate as a ranking of an `EvaluationReport` (#354), because ranking methods is benchmark bookkeeping.
+The energy distance and MMD belong to kernellib, but kernellib is JAX-only and xrops runs without JAX, so xrops keeps a NumPy copy of `energy_distance`.
+`ssim`, `centroid_displacement`, instance matching, residual binning and `wasserstein_1` stay in xrops.
 
 **Alternatives considered:**
 

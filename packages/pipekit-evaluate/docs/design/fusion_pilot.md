@@ -166,7 +166,7 @@ the ones that make a fusion product trustworthy.
 | Lens (existing axis) | Fusion scorer | Status |
 |----------------------|---------------|--------|
 | Point-wise (Field) | **held-out-sensor cross-validation** — withhold in-situ stations / one satellite, predict, score | *new* |
-| Probabilistic (Statistic) | uncertainty coverage / CRPS, esp. **in gaps**; posterior-distance to the optimal-fusion oracle | `diagnostix.skill` (`coverage`, `crps`); posterior distance not filed |
+| Probabilistic (Statistic) | uncertainty coverage / CRPS, esp. **in gaps**; posterior-distance to the optimal-fusion oracle | `diagnostix.skill` (`coverage`, `crps`); posterior distance: MMD from kernellib, the rest open |
 | **Error attribution (Statistic)** | **triple collocation** — per-sensor error variance from 3 co-located datasets *without truth* (works on real data) | *new* → `diagnostix.skill` |
 | **Change-of-support (Budget)** | point↔area consistency: does the fused field, integrated over a pixel, match the areal obs and the point obs simultaneously? | *new* → `diagnostix.skill`; `gaussx` |
 | Spectral (Statistic) | **effective-resolution gain** — does fusion actually add LEO high-wavenumber + GEO high-frequency content vs each input? | `diagnostix.skill` (`psd_score`, `resolved_scale`) |

@@ -256,6 +256,7 @@ the existing **Lens** axis; we are specifying *which* are non-optional.
      coverage vs nominal; PIT histograms.
    - Proper scores: CRPS, energy score and threshold-weighted CRPS from `diagnostix.skill`.
    - **Posterior-distance to the oracle**: C2ST, MMD, sliced-Wasserstein
+     (MMD from kernellib; the home of the other two is open, see decisions.md E2)
      between the rung-4/5 posterior and the rung-2 oracle posterior.
      This is the metric that says "the fast thing reproduces the slow
      thing", and almost nobody reports it.
@@ -271,7 +272,7 @@ the existing **Lens** axis; we are specifying *which* are non-optional.
    power-spectral and structural metrics (`xrtoolz.geo` spectral/metrics)
    to catch over-smoothing — the classic failure mode of L3 gap-filling.
 
-Every formula here lives in `diagnostix.skill`, with its xarray operator in `xrops.metrics`; pipekit-evaluate only tags and reports them ([decisions.md](decisions.md) E2). Coverage, the rank histogram and the proper scores ship there today, the SBC ranks are diagnostix#74, and the posterior distances to the oracle are not filed yet.
+Every formula here lives in `diagnostix.skill`, with its xarray operator in `xrops.metrics`; pipekit-evaluate only tags and reports them ([decisions.md](decisions.md) E2). Coverage, the rank histogram and the proper scores ship there today, the SBC ranks are diagnostix#74, the MMD and the energy distance of the posterior distances come from kernellib, and the home of sliced Wasserstein and C2ST is still open.
 
 ---
 
@@ -346,7 +347,7 @@ do we add the next domain — the only new code per domain should be its
    The reference table (§4.3) already allows a known-θ-only fallback —
    confirm that is acceptable, or do we require a designated oracle per
    domain?
-4. **Where the reductions live.** Settled by [decisions.md](decisions.md) E2: every formula, SBC, coverage and the posterior distances included, lives in `diagnostix.skill`, and none in pipekit-evaluate.
+4. **Where the reductions live.** Settled by [decisions.md](decisions.md) E2: every formula, SBC and coverage included, lives in `diagnostix.skill` or in a lower library that already names it (the MMD and the energy distance are kernellib's), and none in pipekit-evaluate; the home of sliced Wasserstein and C2ST is still open.
 5. **`pipekit-array` dependency timing.** Scorer reductions ideally use
    `pipekit-array` (currently scaffolded). Until it lands, use numpy +
    the Array API directly and swap later.
