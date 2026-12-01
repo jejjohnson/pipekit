@@ -226,7 +226,7 @@ The rung-2 posterior mean is 1.59 kg/h from the true rate of 120 kg/h. The amort
 
 ## Where it sits
 
-pipekit-evaluate is built on pipekit-ops, which it needs, beside NumPy and SciPy; the report hash uses `pipekit_ops.saving`, and a metric can be any callable, a pipekit operator included. It does not use pipekit-array. pipekit-cycle is the optional `cycle` extra, for the `ForwardModel` and `ObservationOperator` a `Task` returns. The `xskill` and `proper` extras bring in xskillscore and properscoring for scorers that wrap their metrics; this package imports nothing from either. The metrics themselves stay in the carrier libraries (`xrops.metrics`, `geotoolz`), which never import this package, and the domain packages supply a `Task` and its estimators.
+pipekit-evaluate is built on pipekit-ops, which it needs, beside NumPy; the report hash uses `pipekit_ops.saving`, and a metric can be any callable, a pipekit operator included. It does not use pipekit-array. pipekit-cycle is the optional `cycle` extra, for the `ForwardModel` and `ObservationOperator` a `Task` returns. The metrics themselves stay in the carrier libraries (`xrops.metrics`, `geotoolz`), which never import this package, and the domain packages supply a `Task` and its estimators.
 
 ## Not built yet
 

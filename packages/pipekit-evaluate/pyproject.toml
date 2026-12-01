@@ -13,7 +13,6 @@ classifiers = ["Development Status :: 2 - Pre-Alpha"]
 dependencies = [
     "pipekit-ops>=0.4.0",
     "numpy>=2.0",
-    "scipy>=1.10",
 ]
 
 [project.optional-dependencies]
@@ -21,8 +20,6 @@ dependencies = [
 # (referenced under TYPE_CHECKING only); install this extra to type-check or
 # build tasks against the concrete protocol types.
 cycle = ["pipekit-cycle>=0.3.0"]
-xskill = ["xskillscore>=0.0.26"]
-proper = ["properscoring>=0.1"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

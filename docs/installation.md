@@ -89,11 +89,9 @@ The `[mlflow]` and `[wandb]` extras pin those libraries for your own `Experiment
 ```bash
 uv add pipekit-evaluate                # benchmark ladder, scorers, reports
 uv add 'pipekit-evaluate[cycle]'       # plus pipekit-cycle
-uv add 'pipekit-evaluate[xskill]'      # plus xskillscore
-uv add 'pipekit-evaluate[proper]'      # plus properscoring
 ```
 
-Depends on `pipekit-ops`, NumPy and SciPy.
+Depends on `pipekit-ops` and NumPy.
 It is pre-alpha: it ships the benchmark ladder, the `Unit × Lens × Stage` scorer taxonomy and the evaluation report.
 
 ### `pipekit-train`

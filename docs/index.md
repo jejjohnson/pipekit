@@ -35,7 +35,7 @@ Install only what you need: each package is its own distribution, and the `pipek
 - **pipekit-array** is named-dim array operators on any Array API backend: one operator runs on NumPy, JAX, CuPy, PyTorch or dask, and on a `DimArray`, an `xr.DataArray` or any carrier that registers an adapter.
 
 The rest of the family builds on them.
-pipekit-ops depends on nothing, and pipekit-array, pipekit-cycle, pipekit-experiment and pipekit-train depend on pipekit-ops only; pipekit-evaluate adds NumPy and SciPy, and pipekit-jax adds pipekit-cycle, JAX, Equinox and jaxtyping.
+pipekit-ops depends on nothing, and pipekit-array, pipekit-cycle, pipekit-experiment and pipekit-train depend on pipekit-ops only; pipekit-evaluate adds NumPy, and pipekit-jax adds pipekit-cycle, JAX, Equinox and jaxtyping.
 
 ## Both foundations in one example
 
