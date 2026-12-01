@@ -124,7 +124,7 @@ cells, reproducibly?"*. It **invokes** scorers; it does not replace them.
 ```
 Benchmark (this doc)         orchestration: tasks, rungs, references, runs
    └── selects Scorers       Unit × Lens × Stage  (existing taxonomy)
-          └── reductions     pipekit-array (planned) / numpy / scipy
+          └── formulas       diagnostix.skill (arrays), xrops.metrics (xarray)
 ```
 
 Concretely: the ladder's "score rung 4 against the oracle's posterior"
@@ -254,8 +254,7 @@ the existing **Lens** axis; we are specifying *which* are non-optional.
    posterior right?":
    - Simulation-based calibration (SBC) rank histograms; expected
      coverage vs nominal; PIT histograms.
-   - Proper scores: CRPS, energy score (via the `proper` extra —
-     `properscoring` — already declared in `pyproject.toml`).
+   - Proper scores: CRPS, energy score and threshold-weighted CRPS from `diagnostix.skill`.
    - **Posterior-distance to the oracle**: C2ST, MMD, sliced-Wasserstein
      between the rung-4/5 posterior and the rung-2 oracle posterior.
      This is the metric that says "the fast thing reproduces the slow
@@ -272,9 +271,7 @@ the existing **Lens** axis; we are specifying *which* are non-optional.
    power-spectral and structural metrics (`xrtoolz.geo` spectral/metrics)
    to catch over-smoothing — the classic failure mode of L3 gap-filling.
 
-`xskillscore` (the `xskill` extra) covers the gridded deterministic +
-ensemble verification surface; `properscoring` covers the proper scores;
-the SBC/coverage/posterior-distance pieces are the genuinely new code.
+Every formula here lives in `diagnostix.skill`, with its xarray operator in `xrops.metrics`; pipekit-evaluate only tags and reports them ([decisions.md](decisions.md) E2). Coverage, the rank histogram and the proper scores ship there today, the SBC ranks are diagnostix#74, and the posterior distances to the oracle are not filed yet.
 
 ---
 
@@ -283,7 +280,8 @@ the SBC/coverage/posterior-distance pieces are the genuinely new code.
 | Concern                                   | Home                                            |
 |-------------------------------------------|-------------------------------------------------|
 | Protocols (`Task`/`Estimator`/`Oracle`/`Benchmark`) | `pipekit-evaluate` (`benchmark/`)     |
-| Scorers (Unit × Lens × Stage)             | `pipekit-evaluate` (`metrics/`)                 |
+| Scorer tags (Unit × Lens × Stage), `MetricScorer` | `pipekit-evaluate` (`scoring/`)          |
+| Score formulas                            | `diagnostix.skill`; xarray operators in `xrops.metrics` |
 | Simulator / obs / analysis protocols      | `pipekit-cycle` (reused, not duplicated)        |
 | Runs, registry, reproducibility artifacts | `pipekit-experiment` (`Run`, `LocalModelRegistry`) |
 | Domain physics + per-domain `Task` impls  | `xrtoolz` (`ocn`/`atm`/`rs`) + project packages |
@@ -305,7 +303,7 @@ the protocols in the abstract first.
 ```
 1. Protocol stubs + one pilot Task wrapping an existing forward + oracle
    -> verify: Benchmark.run() executes rung 2 vs known-θ on a toy scene
-2. Probabilistic scorers (SBC ranks, coverage, CRPS via properscoring)
+2. Probabilistic scorers (SBC ranks, coverage, CRPS from diagnostix.skill)
    -> verify: SBC on the oracle is ~uniform on a well-specified toy
 3. Posterior-distance scorers (C2ST / MMD / sliced-Wasserstein)
    -> verify: identical posteriors score ~0; shifted posteriors score >0
@@ -348,9 +346,7 @@ do we add the next domain — the only new code per domain should be its
    The reference table (§4.3) already allows a known-θ-only fallback —
    confirm that is acceptable, or do we require a designated oracle per
    domain?
-4. **xskillscore vs hand-rolled reductions.** Lean on the `xskill` extra
-   for gridded/ensemble verification, keep only SBC/coverage/posterior-
-   distance in-house? Proposed: yes.
+4. **Where the reductions live.** Settled by [decisions.md](decisions.md) E2: every formula, SBC, coverage and the posterior distances included, lives in `diagnostix.skill`, and none in pipekit-evaluate.
 5. **`pipekit-array` dependency timing.** Scorer reductions ideally use
    `pipekit-array` (currently scaffolded). Until it lands, use numpy +
    the Array API directly and swap later.

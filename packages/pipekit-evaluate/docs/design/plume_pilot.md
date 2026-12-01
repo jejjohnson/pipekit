@@ -296,6 +296,8 @@ physical baseline comparison and the new population/persistency families:
    with known λ_true(t); homogeneous-limit closed-form agreement; diurnal
    sanity (𝔼[Δt ∣ 14:00] ≪ 𝔼[Δt ∣ 02:00]).
 
+The formulas of families 1–3 come from `diagnostix.skill` (`crps`, `coverage`, `rmse`, `psd_score`; the SBC ranks are diagnostix#74, and the posterior distances are not filed yet), with their xarray operators in `xrops.metrics`; pipekit-evaluate tags and reports them ([decisions.md](decisions.md) E2).
+
 ---
 
 ## 9. Where code lives
@@ -320,7 +322,7 @@ physical baseline comparison and the new population/persistency families:
 ```
 1. Protocol stubs + a plume Task wrapping plumax.gauss_plume forward + NUTS oracle
    -> verify: Benchmark.run() executes rung 2 vs known-θ on a toy scene
-2. Probabilistic scorers (SBC ranks, coverage, CRPS via properscoring)
+2. Probabilistic scorers (SBC ranks, coverage, CRPS from diagnostix.skill)
    -> verify: SBC on the oracle is ~uniform on a well-specified toy
 3. Posterior-distance scorers (C2ST / MMD / sliced-Wasserstein)
    -> verify: identical posteriors score ~0; shifted posteriors score >0
