@@ -15,10 +15,14 @@ import numpy as np
 
 
 __all__ = [
+    "adjoint_error",
     "assert_adjoint",
     "assert_equivariant",
     "assert_idempotent",
     "assert_matches_oracle",
+    "equivariance_error",
+    "idempotence_error",
+    "oracle_error",
 ]
 
 
@@ -74,13 +78,7 @@ def assert_matches_oracle(
         expected_values = expected_values.astype(np.float64)
         rtol, atol = 0.0, 0.0
 
-    # e = |a - b|; a NaN on one side only counts as an infinite error
-    with np.errstate(invalid="ignore"):
-        error = np.abs(actual_values - expected_values)
-    both_nan = np.isnan(actual_values) & np.isnan(expected_values)
-    # equal values (infinities included) have no error, and no inf - inf
-    error = np.where(both_nan | (actual_values == expected_values), 0.0, error)
-    error = np.where(np.isnan(error), np.inf, error)
+    error = _entry_errors(actual_values, expected_values)
     # τ = atol + rtol·|b|; a NaN or infinite reference contributes no tolerance
     reference_scale = np.where(np.isfinite(expected_values), expected_values, 0.0)
     tolerance = atol + rtol * np.abs(reference_scale)
@@ -98,6 +96,82 @@ def assert_matches_oracle(
         f"error {error[worst]:.3e} > tolerance {tolerance[worst]:.3e} "
         f"(rtol={rtol}, atol={atol})"
     )
+
+
+def oracle_error(actual: Any, expected: Any) -> float:
+    """The relative error max |actual - expected| / max |expected|.
+
+    The measurement behind `assert_matches_oracle`, which compares each entry
+    with its own tolerance; this gives one number for a table or a run report.
+    NaNs match only NaNs at the same index, and an infinity only itself; any
+    other NaN or infinity makes the error infinite. If max |expected| is 0, or
+    no entry of it is finite, the error is absolute.
+
+    Args:
+        actual: The values under test.
+        expected: The reference values, the same shape.
+
+    Returns:
+        The relative error, 0 when the two agree exactly.
+
+    Raises:
+        AssertionError: If the shapes differ.
+
+    Example:
+        >>> import numpy as np
+        >>> oracle_error(np.array([1.0, 2.2]), np.array([1.0, 2.0]))
+        0.10000000000000009
+    """
+    actual_values = np.asarray(actual, dtype=np.float64)
+    expected_values = np.asarray(expected, dtype=np.float64)
+    if actual_values.shape != expected_values.shape:
+        raise AssertionError(
+            f"shape mismatch: actual {actual_values.shape}, "
+            f"expected {expected_values.shape}"
+        )
+    error = float(np.max(_entry_errors(actual_values, expected_values), initial=0.0))
+    finite = np.where(np.isfinite(expected_values), expected_values, 0.0)
+    scale = float(np.max(np.abs(finite), initial=0.0))
+    return error if scale == 0.0 else error / scale
+
+
+def adjoint_error(
+    apply: Callable[[Any], Any],
+    apply_adjoint: Callable[[Any], Any],
+    n_source: int,
+    n_target: int,
+    *,
+    seed: int = 0,
+) -> float:
+    """The relative error of the dot-product test, on random NumPy x and r.
+
+        |⟨Hx, r⟩ - ⟨x, Gr⟩| / max(‖Hx‖ ‖r‖, ‖x‖ ‖Gr‖)
+
+    The measurement behind `assert_adjoint`. The larger product of norms is the
+    scale, so that a G which is too large also shows. If both products are 0,
+    the error is absolute.
+
+    Args:
+        apply: H, a linear map from ℝᴺ to ℝᴹ.
+        apply_adjoint: G, the claimed adjoint Hᵀ, from ℝᴹ to ℝᴺ.
+        n_source: N, the length of x.
+        n_target: M, the length of Hx.
+        seed: The seed of x and r.
+
+    Returns:
+        The relative error, near the unit round-off for a true adjoint.
+
+    Raises:
+        AssertionError: If an output has the wrong shape.
+
+    Example:
+        >>> import numpy as np
+        >>> H = np.array([[1.0, 2.0, 0.0], [0.0, 1.0, -1.0]])
+        >>> adjoint_error(lambda x: H @ x, lambda r: H.T @ r, 3, 2) < 1e-15
+        True
+    """
+    lhs, rhs, scale = _dot_products(apply, apply_adjoint, n_source, n_target, seed)
+    return abs(lhs - rhs) if scale == 0.0 else abs(lhs - rhs) / scale
 
 
 def assert_adjoint(
@@ -128,23 +202,7 @@ def assert_adjoint(
         >>> H = np.array([[1.0, 2.0, 0.0], [0.0, 1.0, -1.0]])
         >>> assert_adjoint(lambda x: H @ x, lambda r: H.T @ r, 3, 2)
     """
-    rng = np.random.default_rng(seed)
-    source = rng.standard_normal(n_source)
-    residual = rng.standard_normal(n_target)
-    forward = np.asarray(apply(source))
-    backward = np.asarray(apply_adjoint(residual))
-    if forward.shape != (n_target,):
-        raise AssertionError(f"H x has shape {forward.shape}, expected ({n_target},)")
-    if backward.shape != (n_source,):
-        raise AssertionError(f"Hᵀ r has shape {backward.shape}, expected ({n_source},)")
-    # ⟨Hx, r⟩ and ⟨x, Gr⟩
-    lhs = float(forward @ residual)
-    rhs = float(source @ backward)
-    # the larger product, so a G that is too large also fails
-    scale = max(
-        float(np.linalg.norm(forward) * np.linalg.norm(residual)),
-        float(np.linalg.norm(source) * np.linalg.norm(backward)),
-    )
+    lhs, rhs, scale = _dot_products(apply, apply_adjoint, n_source, n_target, seed)
     if abs(lhs - rhs) > rtol * scale:
         raise AssertionError(
             f"dot-product test failed: <Hx, r> = {lhs!r}, <x, H^T r> = {rhs!r}, "
@@ -189,9 +247,7 @@ def assert_equivariant(
         >>> x = np.random.default_rng(0).standard_normal(8)
         >>> assert_equivariant(laplacian, lambda x: np.roll(x, 3), x)
     """
-    transform_out = transform if transform_out is None else transform_out
-    output = fn(x)
-    error, scale = _relative_difference(fn(transform(x)), transform_out(output), output)
+    error, scale = _equivariance(fn, transform, x, transform_out)
     if not error <= rtol * scale:
         raise AssertionError(
             f"equivariance test failed: max |f(S x) - S' f(x)| = {error:.3e} > "
@@ -222,13 +278,131 @@ def assert_idempotent(fn: Callable[[Any], Any], x: Any, *, rtol: float = 1e-14) 
         >>> x = np.random.default_rng(0).standard_normal(8)
         >>> assert_idempotent(lambda x: np.clip(x, -0.5, 0.5), x)
     """
-    once = fn(x)
-    error, scale = _relative_difference(fn(once), once, once)
+    error, scale = _idempotence(fn, x)
     if not error <= rtol * scale:
         raise AssertionError(
             f"idempotence test failed: max |B(B(x)) - B(x)| = {error:.3e} > "
             f"rtol {rtol} * max |B(x)| = {rtol * scale:.3e}"
         )
+
+
+def equivariance_error(
+    fn: Callable[[Any], Any],
+    transform: Callable[[Any], Any],
+    x: Any,
+    *,
+    transform_out: Callable[[Any], Any] | None = None,
+) -> float:
+    """The relative error max |f(S x) - S' f(x)| / max |f(x)|.
+
+    The measurement behind `assert_equivariant`, over every entry of every leaf.
+    If f(x) is 0 everywhere, the error is absolute.
+
+    Args:
+        fn: f, the function under test.
+        transform: S, the transform of the input.
+        x: The point, an array or a pytree of them.
+        transform_out: S', the transform of the output; ``None`` uses S.
+
+    Returns:
+        The relative error, 0 for an equivariant f; NaN if a value is NaN.
+
+    Raises:
+        AssertionError: If the outputs have different structures or shapes.
+
+    Example:
+        >>> import numpy as np
+        >>> x = np.array([1.0, 2.0, 4.0])
+        >>> equivariance_error(lambda x: x**2, lambda x: np.roll(x, 1), x)
+        0.0
+    """
+    return _relative(*_equivariance(fn, transform, x, transform_out))
+
+
+def idempotence_error(fn: Callable[[Any], Any], x: Any) -> float:
+    """The relative error max |B(B(x)) - B(x)| / max |B(x)|.
+
+    The measurement behind `assert_idempotent`, over every entry of every leaf.
+    If B(x) is 0 everywhere, the error is absolute.
+
+    Args:
+        fn: B, the function under test.
+        x: The point, an array or a pytree of them.
+
+    Returns:
+        The relative error, 0 for a projection; NaN if a value is NaN.
+
+    Raises:
+        AssertionError: If the outputs have different structures or shapes.
+
+    Example:
+        >>> import numpy as np
+        >>> idempotence_error(lambda x: 0.5 * x, np.array([2.0, -4.0]))
+        0.5
+    """
+    return _relative(*_idempotence(fn, x))
+
+
+def _entry_errors(actual: np.ndarray, expected: np.ndarray) -> np.ndarray:
+    """|actual - expected| per entry, 0 where both are NaN or equal, else ∞ for NaN."""
+    # e = |a - b|; a NaN on one side only counts as an infinite error
+    with np.errstate(invalid="ignore"):
+        error = np.abs(actual - expected)
+    both_nan = np.isnan(actual) & np.isnan(expected)
+    # equal values (infinities included) have no error, and no inf - inf
+    error = np.where(both_nan | (actual == expected), 0.0, error)
+    return np.where(np.isnan(error), np.inf, error)
+
+
+def _dot_products(
+    apply: Callable[[Any], Any],
+    apply_adjoint: Callable[[Any], Any],
+    n_source: int,
+    n_target: int,
+    seed: int,
+) -> tuple[float, float, float]:
+    """⟨Hx, r⟩, ⟨x, Gr⟩ and the larger product of norms, on random x and r."""
+    rng = np.random.default_rng(seed)
+    source = rng.standard_normal(n_source)
+    residual = rng.standard_normal(n_target)
+    forward = np.asarray(apply(source))
+    backward = np.asarray(apply_adjoint(residual))
+    if forward.shape != (n_target,):
+        raise AssertionError(f"H x has shape {forward.shape}, expected ({n_target},)")
+    if backward.shape != (n_source,):
+        raise AssertionError(f"Hᵀ r has shape {backward.shape}, expected ({n_source},)")
+    # ⟨Hx, r⟩ and ⟨x, Gr⟩
+    lhs = float(forward @ residual)
+    rhs = float(source @ backward)
+    # the larger product, so a G that is too large also fails
+    scale = max(
+        float(np.linalg.norm(forward) * np.linalg.norm(residual)),
+        float(np.linalg.norm(source) * np.linalg.norm(backward)),
+    )
+    return lhs, rhs, scale
+
+
+def _equivariance(
+    fn: Callable[[Any], Any],
+    transform: Callable[[Any], Any],
+    x: Any,
+    transform_out: Callable[[Any], Any] | None,
+) -> tuple[float, float]:
+    """max |f(S x) - S' f(x)| and max |f(x)|."""
+    transform_out = transform if transform_out is None else transform_out
+    output = fn(x)
+    return _relative_difference(fn(transform(x)), transform_out(output), output)
+
+
+def _idempotence(fn: Callable[[Any], Any], x: Any) -> tuple[float, float]:
+    """max |B(B(x)) - B(x)| and max |B(x)|."""
+    once = fn(x)
+    return _relative_difference(fn(once), once, once)
+
+
+def _relative(error: float, scale: float) -> float:
+    """error / scale, or the error itself when the scale is 0."""
+    return error if scale == 0.0 else error / scale
 
 
 def _relative_difference(

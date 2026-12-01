@@ -19,6 +19,7 @@ import numpy as np
 from pipekit_array.arrays import floating_inputs, like, table_like
 from pipekit_array.kernels import elementwise
 from pipekit_array.testing import (
+    adjoint_error,
     array_kinds,
     assert_adjoint,
     assert_backends_agree,
@@ -33,8 +34,13 @@ from pipekit_array.testing import (
     assert_traces,
     assert_uniform,
     assert_variance,
+    equivariance_error,
+    grad_fd_error,
+    idempotence_error,
+    invariant_ratio,
     ks_critical_value,
     ks_statistic,
+    oracle_error,
 )
 
 
@@ -109,6 +115,8 @@ def test_the_checks_run_on_numpy_alone() -> None:
         "    lambda: t.assert_grad_matches_fd(np.sqrt, np.ones(2)),\n"
         "    lambda: t.assert_finite_gradient(np.sqrt, np.ones(2)),\n"
         "    lambda: t.assert_invariant(np.sum, np.sqrt, np.ones(2)),\n"
+        "    lambda: t.grad_fd_error(np.sqrt, np.ones(2)),\n"
+        "    lambda: t.invariant_ratio(np.sum, np.sqrt, np.ones(2)),\n"
         "    lambda: t.assert_refuses_dataarrays(np.sqrt, np.ones(2)),\n"
         "):\n"
         "    try:\n"
@@ -328,6 +336,87 @@ def test_structure_checks_on_every_library(kind) -> None:
         assert_equivariant(wrong, shift, x)
     with pytest.raises(AssertionError, match="idempotence"):
         assert_idempotent(lambda x: 0.5 * x, x)
+
+
+# --- the measurements ---
+
+
+def test_the_oracle_error_of_an_exact_and_a_known_case() -> None:
+    assert oracle_error(X, X) == 0.0
+    assert oracle_error([1.0, 2.2], [1.0, 2.0]) == pytest.approx(0.1, rel=1e-12)
+    # a reference of zeros leaves the absolute error
+    assert oracle_error([0.5, 0.0], [0.0, 0.0]) == 0.5
+    assert oracle_error([np.nan, np.inf], [np.nan, np.inf]) == 0.0
+    assert oracle_error([np.nan], [1.0]) == np.inf
+    with pytest.raises(AssertionError, match="shape mismatch"):
+        oracle_error([1.0], [[1.0]])
+
+
+def test_the_adjoint_error_of_an_exact_and_a_known_case() -> None:
+    h = np.random.default_rng(0).normal(size=(3, 4))
+    assert adjoint_error(lambda x: h @ x, lambda r: h.T @ r, 4, 3) < 1e-15
+    # G = 1.1 Hᵀ: the error is 0.1 |⟨Hx, r⟩| / (1.1 ‖x‖ ‖Hᵀr‖), on the same draws
+    rng = np.random.default_rng(0)
+    x, r = rng.standard_normal(4), rng.standard_normal(3)
+    lhs = (h @ x) @ r
+    scale = max(
+        np.linalg.norm(h @ x) * np.linalg.norm(r),
+        np.linalg.norm(x) * np.linalg.norm(1.1 * h.T @ r),
+    )
+    got = adjoint_error(lambda x: h @ x, lambda r: 1.1 * h.T @ r, 4, 3)
+    assert got == pytest.approx(0.1 * abs(lhs) / scale, rel=1e-10)
+    with pytest.raises(AssertionError, match="H x has shape"):
+        adjoint_error(lambda x: x, lambda r: h.T @ r, 4, 3)
+
+
+def test_the_structure_errors_of_exact_and_known_cases() -> None:
+    def shift(x):
+        return np.roll(x, 5, axis=-1)
+
+    assert equivariance_error(second_difference, shift, STATE) == 0.0
+    assert idempotence_error(lambda x: np.clip(x, -0.5, 0.5), STATE) == 0.0
+    # f(x) = w x with w = (1, 2): f(S 1) = (1, 2), S f(1) = (2, 1), max |f(1)| = 2
+    weights = np.asarray([1.0, 2.0])
+    error = equivariance_error(lambda x: weights * x, np.flip, np.ones(2))
+    assert error == 0.5
+    # B(x) = x / 2: max |x/4 - x/2| / max |x/2| = 1/2
+    assert idempotence_error(lambda x: 0.5 * x, np.asarray([2.0, -4.0])) == 0.5
+    # f(x) = 0 everywhere leaves the absolute error
+    assert idempotence_error(lambda x: 0.0 * x, STATE) == 0.0
+
+
+@needs_jax
+def test_the_gradient_errors_of_exact_and_known_cases() -> None:
+    import jax
+    import jax.numpy as jnp
+
+    assert grad_fd_error(lambda x: x**2, X) < 1e-9
+    # a cut gradient: J = diag(x), J_fd = diag(2x), so the error is 1/2
+    cut = grad_fd_error(lambda x: jax.lax.stop_gradient(x) * x, X)
+    assert cut == pytest.approx(0.5, rel=1e-8)
+
+    assert invariant_ratio(jnp.sum, lambda x: centred(x, jnp), STATE) < 1e-14
+    # g = (1, 1), f = (1, -1/2): rho = (1/2) / (3/2)
+    ratio = invariant_ratio(jnp.sum, lambda x: jnp.asarray([1.0, -0.5]), np.ones(2))
+    assert ratio == pytest.approx(1.0 / 3.0, rel=1e-15)
+
+
+@needs_jax
+def test_a_gradient_checked_at_some_entries() -> None:
+    import jax
+
+    def wrong_at_zero(x):
+        # the derivative by x[0] is cut; the others are right
+        return x.at[0].set(jax.lax.stop_gradient(x[0]) * x[0]) ** 2
+
+    point = np.linspace(0.5, 1.5, 4)
+    assert grad_fd_error(wrong_at_zero, point, indices=[1, 2, 3]) < 1e-9
+    assert grad_fd_error(wrong_at_zero, point, indices=[0]) > 0.1
+    assert_grad_matches_fd(wrong_at_zero, point, indices=[1, 3])
+    with pytest.raises(AssertionError, match="out of tolerance"):
+        assert_grad_matches_fd(wrong_at_zero, point)
+    with pytest.raises(AssertionError, match="out of tolerance"):
+        assert_grad_matches_fd(wrong_at_zero, point, indices=[0, 2])
 
 
 # --- the array libraries ---
