@@ -4071,7 +4071,7 @@ provides-extras = ["cycle"]
 
 [[package]]
 name = "pipekit-experiment"
-version = "0.2.1"
+version = "0.2.2"
 source = { editable = "packages/pipekit-experiment" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -4237,7 +4237,7 @@ source = { editable = "packages/pipekit-ops" }
 
 [[package]]
 name = "pipekit-train"
-version = "0.3.3"
+version = "0.3.4"
 source = { editable = "packages/pipekit-train" }
 dependencies = [
     { name = "pipekit-experiment" },

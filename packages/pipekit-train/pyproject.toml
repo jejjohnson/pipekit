@@ -12,9 +12,7 @@ requires-python = ">=3.12"
 classifiers = ["Development Status :: 1 - Planning"]
 # pipekit-experiment owns the `MetricWriter` protocol the loop writes to
 # (pipekit#340); it needs only pipekit-ops, so it costs no other install.
-# TODO: raise to pipekit-experiment>=0.2.2 once 0.2.2 is released (a higher
-# pin cannot resolve inside the workspace until the release bumps the member).
-dependencies = ["pipekit-ops>=0.4.0", "pipekit-experiment>=0.2.1"]
+dependencies = ["pipekit-ops>=0.4.0", "pipekit-experiment>=0.2.2"]
 
 [project.optional-dependencies]
 # Backend training tools — pick one per training run.
@@ -50,7 +48,7 @@ blackjax  = ["blackjax>=1.2", "numpyro>=0.15", "optax>=0.2"]
 cycle     = ["pipekit-cycle>=0.3.0"]
 # Kept so installs that name it still resolve; pipekit-experiment is now a
 # core dependency.
-experiment = ["pipekit-experiment>=0.2.1"]
+experiment = ["pipekit-experiment>=0.2.2"]
 
 # Disk-cache storage. All cache backends need `zarr` (lazy-imported
 # on first hit). The cloud-cache extras also pull in `fsspec` + the
