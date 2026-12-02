@@ -7,7 +7,7 @@ version: 0.1.0
 
 The groups other than execution, in the order of [README.md](README.md).
 Each section says what was wrong before this design (at `903b0c3`), what the operators do, and how the Sentinel-2 job uses them.
-Every operator in sections 1 to 5 has shipped, in phases P1 to P5 of [../roadmap.md](../roadmap.md); those in section 6 are built in phase P7 and not yet released. Where the build departed from the design, an "As built" note says so.
+Every operator in sections 1 to 5 has shipped, in phases P1 to P5 of [../roadmap.md](../roadmap.md); those in sections 6 and 7 are built in phases P7 and P8 and not yet released. Where the build departed from the design, an "As built" note says so.
 
 ## 1. Dict plumbing
 
@@ -156,6 +156,8 @@ Let $f$ be `op`.
 If $i$ reaches `max_iter` first, it raises `RuntimeError` (`on_max="raise"`) or returns $x_m$ (`on_max="return"`), where $m$ is `max_iter`.
 `max_iter` is required, so a pipeline cannot loop forever.
 As built, if `pred` holds on $x_m$, `Until` returns it instead of raising, and `max_iter=0` only checks the input.
+
+As built in phase P8 (#382), a `Stop` raised by `op` or `pred` ends the loop: `Until` records it as `until.stop` and returns its carrier, and resets `until.stop` to `None` at the start of each call (section 7).
 
 It is the stateless sibling of `pipekit_cycle.Recurrence(step_op, condition_op, max_iters)` (`packages/pipekit-cycle/src/pipekit_cycle/cycle.py`), which threads a carry state and lives in pipekit-cycle.
 In the running example, `Until(NextPage(), IsLastPage(), max_iter=50)` walks STAC search pages; toolz has no name for it (`iterate` is the infinite version).
@@ -318,4 +320,33 @@ daily = pk.EveryInterval(86_400.0, key=pk.GetIn(["info", "t1"]))
 write = WriteCheckpoint()
 # today (pipekit-ops)
 stage = pk.When(checkpoint_due, write)
+```
+
+## 7. Stop
+
+Built in phase P8 (#382), in `packages/pipekit-ops/src/pipekit_ops/core/_stop.py`, and exported from `pipekit_ops.core` and `pipekit_ops`.
+`Stop(reason, carrier=None, *, resumable=False, complete=False)` is the exception an operator raises to end the loop around it and hand back where it was.
+`reason` says why, for a log or a run record, and `carrier` is the carrier at the point of the stop, which the loop returns.
+
+The two flags are the ones a run record needs, and neither means the state diverged:
+
+- `resumable` means the state is good and the run may be continued from it, for example when a wall-clock budget ran out or the scheduler sent `SIGTERM`.
+- `complete` means the run has reached what it was for and ends early, for example when a spin-up reached a steady state.
+
+`Stop` subclasses `BaseException`, as `KeyboardInterrupt` does, so it passes through `Map`'s per-item handler and through `Try`, `Retry`, `Coalesce` and `Timeout` unchanged; only `on=(Stop,)` or `on=(BaseException,)` catches it.
+It pickles with its flags.
+`Until` honours it (section 3); `Cycle` and `Recurrence` in pipekit-cycle will in #383.
+
+```python
+# Shapes: one carrier per step
+# user
+def step(x):
+    if x > 100:
+        raise pk.Stop("past 100", x, resumable=True)
+    return 2 * x
+
+# today (pipekit-ops)
+loop = pk.Until(pk.Lambda(step), pk.Lambda(lambda x: False), max_iter=50)
+# 1 → 128, and loop.stop.reason == "past 100"
+x = loop(1)
 ```
