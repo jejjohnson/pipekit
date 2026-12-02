@@ -134,7 +134,8 @@ from pipekit_train import CachedDataset
 cached = CachedDataset(source=dataset, cache_dir="s3://bucket/path")
 ```
 
-Any other fsspec backend, such as HTTP or Azure Data Lake, works with its fsspec driver installed, which no extra of ours pulls in.
+Any other fsspec backend that can write, such as Azure Data Lake, works with its fsspec driver installed, which no extra of ours pulls in.
+The cache is written on first use, so a read-only backend such as HTTP cannot hold a new cache.
 
 ## 🌫️ Quickstart: a plume emulator
 
