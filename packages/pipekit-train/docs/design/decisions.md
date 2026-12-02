@@ -645,6 +645,22 @@ doesn't shard evaluation yet; this makes that possible.
 
 ---
 
+## D28: `optimizer_config` takes `clip_norm`
+
+**Status:** accepted (owner, 1 Dec 2026: upstream gaps found while moving notebooks to pipekit-train are fixed upstream when they fit its scope)
+
+**Context:** `optimizer_config` builds one optax optimiser by name, so a run cannot clip its gradient. Flows with an ODE layer (gauss_flows's FFJORD notebooks) and latent ODEs train with `optax.chain(optax.clip_by_global_norm(5.0), optax.adam(lr))`.
+
+**Options:**
+- (A) A `clip_norm` key: the shared builder chains `optax.clip_by_global_norm(clip_norm)` before the named optimiser. The config stays a plain dict.
+- (B) Accept an `optax.GradientTransformation` in place of the config. Costs: the loop's config is no longer data.
+
+**Decision:** (A).
+
+**Consequences:** Every optax backend (Equinox, NumPyro SVI) reads it; a config without the key builds the same optimiser as before.
+
+---
+
 ## Resolved Questions
 
 | Question                            | Resolution                                         |

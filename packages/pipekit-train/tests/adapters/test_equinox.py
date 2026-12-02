@@ -81,6 +81,14 @@ def test_build_optimizer_sgd():
     assert isinstance(opt, optax.GradientTransformation)
 
 
+def test_build_optimizer_clip_norm_clips_the_gradient():
+    opt = _build_optimizer({"name": "sgd", "lr": 1.0, "clip_norm": 1.0})
+    grads = {"w": jnp.array([3.0, 4.0])}
+    updates, _ = opt.update(grads, opt.init(grads))
+    # sgd with step 1 returns -g; the clipped g has global norm 1
+    np.testing.assert_allclose(updates["w"], [-0.6, -0.8], rtol=1e-6)
+
+
 def test_build_optimizer_unknown_name_raises():
     with pytest.raises(ValueError, match="Unknown optimizer"):
         _build_optimizer({"name": "frodo"})

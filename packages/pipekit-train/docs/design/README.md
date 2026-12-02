@@ -18,7 +18,7 @@ docs/design/
 ├── architecture.md        # The layered design + integration with
 │                          # pipekit, pipekit-cycle, pipekit-experiment.
 ├── boundaries.md          # Non-goals, open questions, future work.
-├── decisions.md           # ADRs D1–D27 (carrier-agnostic + Equinox +
+├── decisions.md           # ADRs D1–D28 (carrier-agnostic + Equinox +
 │                          # sharding + NumPyro + BlackJAX + Keras +
 │                          # data contracts + model leaves).
 ├── numpyro_adapter.md     # Full design — the NumPyro backends numpyro-svi
