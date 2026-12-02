@@ -5,8 +5,9 @@ version: 0.1.0
 
 # Roadmap and testing gates
 
-Six phases, each a pull request or two.
+Ten phases, each a pull request or two.
 P1 to P5 have shipped, in pipekit-ops 0.2.1; P6 is still deferred.
+P7 to P10 are proposed: they move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
 
 | Phase | Status | Pull requests |
 |---|---|---|
@@ -16,6 +17,10 @@ P1 to P5 have shipped, in pipekit-ops 0.2.1; P6 is still deferred.
 | P4 | shipped | #216 |
 | P5 | shipped | #217 |
 | P6 | deferred | none yet |
+| P7 | proposed | none yet |
+| P8 | proposed | none yet |
+| P9 | proposed | none yet |
+| P10 | proposed | none yet |
 
 Each phase below keeps its gate table as it was written, then says briefly what was measured when it landed.
 The full numbers are in each pull request's description.
@@ -169,6 +174,98 @@ G5-1 to G5-5 pass (`tests/test_observe_qc_p5.py`, 32 tests).
 Its gates are written with its design; the P3 refusal (G3-7) is lifted operator by operator.
 Nothing of P6 has been built yet.
 
+## P7: schedules as predicate operators (proposed)
+
+sesmax-experiment decides when a stage of a run is due with [`Due`](https://github.com/jejjohnson/sesmax/blob/main/packages/sesmax-experiment/src/sesmax_experiment/_src/run/schedules.py): `every_chunks(n)`, `every_sim_seconds(interval)` and `every_wall_seconds(interval)`, combined with `|` and `&` and labelled for the run's manifest.
+None of it is specific to a model; any loop that checkpoints, logs or evaluates needs the same three clocks.
+They are closures today, so a `Branch` on one cannot be saved, and they cannot move up as they are because `|` is already the pipe on `Operator`.
+
+Adds three stateful predicate operators and two combinators to `pipekit_ops.operators`:
+
+- `EveryN(n)` is due on every `n`-th call.
+- `EveryWallSeconds(seconds, clock=time.monotonic)` is due on the first call at least `seconds` after it was made or was last due.
+- `EveryInterval(interval, key, origin=0.0)` reads a number with the operator `key` (for example `GetIn(["info", "t1"])`) and is due on the call in which that number passes a multiple of `interval` counted from `origin`.
+- `AnyOf(*preds)` and `AllOf(*preds)` call every child on every call, so a counting child keeps its count, and combine the answers.
+
+`Branch` and `Switch` also accept an `Operator` as their predicate or key, and an instance built that way round-trips.
+
+| ID | Gate | Pass condition |
+|---|---|---|
+| G7-1 | Counts | `EveryN(3)` over 10 calls is due at calls 3, 6 and 9 (1-based) and at no other |
+| G7-2 | Wall clock | with a fake clock that reads 0 when the operator is made and 0.4·k s at call k, `EveryWallSeconds(1.0)` is due at calls 3, 6 and 9 of 10 |
+| G7-3 | Uneven steps | `EveryInterval(1.0, key=Get("t"))` over the times 0.3, 0.6, 0.9, 1.2, 1.5, 2.1, 2.2 is due at 1.2 and 2.1 only; a time one rounding error short of a multiple (0.1 added ten times, `0.9999999999999999`) counts as reaching it |
+| G7-4 | Every child asked | `AnyOf(EveryN(2), EveryN(3))` over 6 calls is due at calls 2, 3, 4 and 6, so each child's count is unaffected by the other's answer |
+| G7-5 | Round trip | every operator of this phase, and `Branch(EveryN(2), Identity())`, passes `assert_round_trip` |
+| G7-6 | Hashes kept | `pipeline_hash` of a `Branch` or `Switch` built with a callable is unchanged (pinned in a test) |
+| G7-7 | Callables refused | a bare `lambda` given as `key` to `EveryInterval` or as a child of `AnyOf` raises `TypeError` whose message contains `Lambda` |
+
+**Risk:** `forbid_in_yaml` is a class variable, and `from_state` checks it on the class, so `Branch` cannot be safe for one instance and flagged for another without changing that check.
+**Fallback:** leave `Branch` and `Switch` as they are, and add one new class, `When(pred, if_true, if_false)`, which takes only an `Operator` predicate and is not flagged.
+
+## P8: a stop that a loop returns (proposed)
+
+sesmax-experiment stops a `pipekit_cycle.Cycle` by raising its own `RunStopped(reason, frame, resumable, complete)` from inside a step, and keeps the last frame with a `Tap` that writes into a list, because the loop has no way to stop early and hand back where it was.
+`Recurrence` can stop early, but its `condition_op` returns a bool, so it cannot say why or whether the run may continue; pipekit-train's callbacks carry a third version of the same idea as `should_stop`.
+
+Adds `Stop(reason, carrier, *, resumable=False, complete=False)` to `pipekit_ops.core`, an exception that an operator raises to end the loop around it.
+In pipekit-cycle, `Cycle` and `Recurrence` catch it, record it as `self.stop`, and return `(stop.carrier, state)`, where `state` is the state of the last step that finished; any other exception passes through as today.
+pipekit-train's `should_stop` moving onto `Stop` is a separate change in that package.
+
+| ID | Gate | Pass condition |
+|---|---|---|
+| G8-1 | Early return | a `Cycle` of 10 steps whose step raises `Stop` at step 4 returns the stop's carrier and the state after step 3, and `cycle.stop.reason` is the reason given |
+| G8-2 | Flags | `resumable` and `complete` reach `cycle.stop` unchanged, and default to `False` |
+| G8-3 | Reset | a second call of the same `Cycle` that runs to the end has `cycle.stop is None` |
+| G8-4 | Others pass | a `ValueError` raised at step 4 propagates out of `Cycle` and `Recurrence` unchanged |
+| G8-5 | Pickles | `pickle.loads(pickle.dumps(Stop("r", 1.0, resumable=True)))` keeps the reason, the carrier and both flags |
+| G8-6 | Hashes kept | `pipeline_hash` of `Cycle` and `Recurrence` is unchanged (pinned in a test) |
+
+**Risk:** a `Stop` raised inside a `Map`, `Retry` or `Try` is caught or collected there before the loop sees it.
+**Fallback:** `Retry`, `Try` and `Map(on_error=…)` re-raise `Stop` without counting it as a failure, with a gate that checks each.
+
+## P9: setup and teardown (proposed)
+
+sesmax-experiment's monitors start and end with the run, and [`run_chunks`](https://github.com/jejjohnson/sesmax/blob/main/packages/sesmax-experiment/src/sesmax_experiment/_src/run/chunks.py) calls them by hand inside a `try`/`finally` that ends only those whose start returned, because one of them installs signal handlers that must be put back.
+An operator has no hook for this today, so each loop that holds a resource (a handler, an open file, a thread) wires it up itself; pipekit-train's `on_train_begin` is a second copy.
+
+Adds `Operator.open()` and `Operator.close(ok)`, which do nothing by default, and `opened(op)`, a context manager that opens the operators of a pipeline in order and, on leaving, closes those that opened in the reverse order, with `ok` false when the block raised.
+`Sequential`, `Graph` and the wrappers (`Branch`, `Switch`, `Try`, `Retry`, `Timeout`, `RateLimit`, `Until`, `Cache`, `Map` and its presets) forward both calls to their children.
+
+| ID | Gate | Pass condition |
+|---|---|---|
+| G9-1 | Order | for `Sequential([a, b, c])` under `opened`, the opens run as `a, b, c` and the closes as `c, b, a` |
+| G9-2 | Partial open | when `b.open()` raises, `a.close(ok=False)` runs, `c` is never opened, and the error propagates |
+| G9-3 | Failure seen | an exception inside the block closes every operator with `ok=False` and propagates; a clean exit closes with `ok=True` |
+| G9-4 | Nested | an operator inside `Branch(EveryN(2), Retry(Sequential([op])))` is opened and closed exactly once |
+| G9-5 | Nothing changes | `get_config` and `pipeline_hash` of every public operator are unchanged, and calling an operator outside `opened` behaves as today |
+
+**Risk:** a container that forgets to forward leaves its children unopened, silently.
+**Fallback:** a test over `public_operators(pipekit_ops)` that wraps a recording operator in each container and checks it is opened and closed.
+
+## P10: run-level guards (proposed)
+
+Two of sesmax-experiment's monitors read nothing of the model: `WatchdogMonitor`, a wall-clock budget for a whole run that stops it at the next chunk edge, and `SignalMonitor`, which notes a scheduler's `SIGTERM` and stops the run at the next edge so that a checkpoint can be written.
+They are the run-level partners of `Timeout`, which abandons one call.
+
+Adds two pass-through operators to `pipekit_ops.operators`, next to `Timeout` and `Until`:
+
+- `Deadline(seconds, clock=time.monotonic)` starts its clock in `open()`, or at its first call if it was never opened, and raises `Stop(resumable=True)` at the first call after the budget is spent.
+- `StopOnSignal(signals=(SIGTERM, SIGINT))` installs handlers in `open()` that only note the signal, raises `Stop(resumable=True)` at the next call, and puts the previous handlers back in `close()`.
+
+| ID | Gate | Pass condition |
+|---|---|---|
+| G10-1 | Budget | under `opened`, with a fake clock that reads 0 at `open()` and k s at call k, `Deadline(2.5)` returns its input unchanged (`is`) on calls 1 and 2 and raises `Stop` with `resumable=True` on call 3 |
+| G10-2 | Signal | under `opened`, after `os.kill(os.getpid(), SIGTERM)`, the next call of `StopOnSignal()` raises `Stop` whose reason names `SIGTERM` |
+| G10-3 | Handlers restored | after `opened` exits, normally or by an exception, the handler of each signal is the one that was there before |
+| G10-4 | Main thread | `StopOnSignal().open()` called from another thread raises `ValueError` |
+| G10-5 | In a cycle | under `opened` and with the clock of G10-1, a `Cycle` of 10 steps whose step is `Sequential([op, Deadline(2.5)])` returns the state after step 2 with `cycle.stop.resumable` true |
+| G10-6 | Round trip | both operators pass `assert_round_trip` |
+
+**Risk:** a signal handler can only be installed from the main thread, so `StopOnSignal` inside a `ThreadMap` worker cannot work.
+**Fallback:** it refuses at `open()` (G10-4), and its documentation says to put it in the outer loop.
+
+The rest of what sesmax-experiment built beside the operators belongs to pipekit-experiment, not here: a checkpoint store that writes each step under a temporary name, renames it when done and keeps the newest few and every N-th, a JSON-lines `MetricWriter` and a writer that fans out to several, and a manifest of package versions and the git commit.
+
 ## Order and dependencies
 
 ```
@@ -189,3 +286,6 @@ P3 needs P2 only for `Timeout`'s shared pool and the async refusal; it can start
 As built, `Timeout` starts a daemon thread per call instead of using a shared pool (see [decisions.md](decisions.md)), and the five phases landed as a stack of pull requests in the order P1, P2, P3, P4, P5.
 P4 needs `Get` from P1 for `key=` and the pickling rules from P2.
 P5 needs `Map` for `progress`.
+P7 needs nothing but P1's `Get` for its keys, and can land on its own.
+P8 comes before P9 and P10: P9's `opened` is useful alone, but P10's guards end a loop by raising P8's `Stop` and start their clocks and handlers in P9's `open()`.
+P8's change to `Cycle` and `Recurrence` lands in pipekit-cycle after the pipekit-ops release that holds `Stop`.
