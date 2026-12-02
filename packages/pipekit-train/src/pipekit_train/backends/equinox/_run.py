@@ -11,7 +11,7 @@ import numpy as np
 from pipekit_ops import Operator
 
 from pipekit_train.backends import _common
-from pipekit_train.backends._equinox_ops import unwrap_module
+from pipekit_train.backends._equinox_ops import trainable_filter, unwrap_module
 from pipekit_train.backends.equinox._batches import _BatchSource
 from pipekit_train.backends.equinox._evaluation import _evaluate
 from pipekit_train.backends.equinox._model import EquinoxModelOp, _wrap_trained_model
@@ -117,7 +117,10 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
     # --- Optimiser, RNG -------------------------------------------------
     optimizer = _build_optimizer(loop.optimizer_config)
 
-    state = TrainState.create(eqx_module, optimizer, sharding=sharding)
+    trainable = trainable_filter(model_op)
+    state = TrainState.create(
+        eqx_module, optimizer, sharding=sharding, trainable=trainable
+    )
     rng = jax.random.key(loop.seed)
 
     # --- Checkpoint manager (if a directory is set) --------------------
@@ -186,7 +189,9 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
             assert train_iter is not None  # see iterator-build guard above
             rng, step_key = jax.random.split(rng)
             batch = train_iter.next_batch()
-            state, metrics = train_step(state, batch, step_key, task, optimizer)
+            state, metrics = train_step(
+                state, batch, step_key, task, optimizer, trainable
+            )
             last_metrics = {k: float(np.asarray(v)) for k, v in metrics.items()}
 
             step = int(state.step)

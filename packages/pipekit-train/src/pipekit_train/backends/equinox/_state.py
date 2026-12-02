@@ -51,14 +51,17 @@ class TrainState(eqx.Module):
         model: eqx.Module,
         optimizer: optax.GradientTransformation,
         sharding: ShardingSpec | None = None,
+        trainable: Any = eqx.is_inexact_array,
     ) -> TrainState:
         """Build the initial training state, optionally placed on a mesh.
 
+        The optimiser state covers the leaves that ``trainable`` (an Equinox
+        filter spec, ADR D25) selects, the floating-point arrays by default.
         When ``sharding`` is given, the model and optimiser array leaves are
         placed on ``sharding.model_sharding`` and the step counter is
         replicated, so the very first ``train_step`` already runs sharded.
         """
-        opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
+        opt_state = optimizer.init(eqx.filter(model, trainable))
         state = TrainState(
             model=model,
             opt_state=opt_state,
@@ -174,26 +177,29 @@ def train_step(
     key: jax.Array,
     task: TrainTask,
     optimizer: optax.GradientTransformation,
+    trainable: Any = eqx.is_inexact_array,
 ) -> tuple[TrainState, dict[str, jax.Array]]:
     """One Equinox optimisation step. Pure function.
 
-    Differentiates only array leaves (`eqx.filter_grad`); passes
-    ``task`` and ``optimizer`` as static arguments so structural
+    Splits the model with ``trainable`` (an Equinox filter spec, ADR D25)
+    and differentiates and updates only that part, so key, integer and
+    frozen leaves get neither a gradient nor an update. ``task``,
+    ``optimizer`` and ``trainable`` are static arguments, so structural
     changes recompile.
     """
+    params, frozen = eqx.partition(state.model, trainable)
 
     @eqx.filter_grad(has_aux=True)
     def grad_fn(
-        model: eqx.Module,
+        params: Any,
         batch: Any,
         key: jax.Array,
     ) -> tuple[jax.Array, dict[str, jax.Array]]:
-        return task.loss_fn(model, batch, key)
+        return task.loss_fn(eqx.combine(params, frozen), batch, key)
 
-    grads, metrics = grad_fn(state.model, batch, key)
-    params = eqx.filter(state.model, eqx.is_array)
+    grads, metrics = grad_fn(params, batch, key)
     updates, new_opt_state = optimizer.update(grads, state.opt_state, params)
-    new_model = eqx.apply_updates(state.model, updates)
+    new_model = eqx.combine(eqx.apply_updates(params, updates), frozen)
     return (
         TrainState(model=new_model, opt_state=new_opt_state, step=state.step + 1),
         metrics,
