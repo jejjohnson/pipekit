@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.3.3...pipekit-train-v0.3.4) (2026-12-02)
+
+
+### Features
+
+* **pipekit-experiment:** one MetricWriter protocol for pipekit-train and sesmax-experiment ([#369](https://github.com/jejjohnson/pipekit/issues/369)) ([26b9307](https://github.com/jejjohnson/pipekit/commit/26b9307217888bf64e812daa3c1cf241b61a71ba))
+
 ## [0.3.3](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.3.2...pipekit-train-v0.3.3) (2026-12-01)
 
 
