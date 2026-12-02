@@ -58,11 +58,11 @@ M1 and M2 are why the built-in batcher reads a batch with one index when the dat
 
 Five defects come from reading the code on `main` (pipekit-train 0.3.3), each now an issue:
 
-- **F1. Three evaluation readers.** `_eval_pass` (Equinox, `backends/equinox/_evaluation.py`), `_validation_batches` (Keras, `backends/keras/_run.py`) and `ValidationStep` each read the validation set their own way.
-- **F2. Streams do not resume.** `BatchSource.get_state()` returns `None` for a streaming dataset, so after a restart the loop reads the stream again from its first sample.
-- **F3. geopatcher's block reader takes its shard from JAX.** `XarrayWindowDataset.build_batch_iter` shards by `jax.process_index()` and `jax.process_count()` even when the run has no `ShardingSpec`, and batches B samples on every host, so its global batch is B × P where `BatchSource` gives B.
-- **F4. The `build_batch_iter` hook carries too little.** It receives a batch size and a seed, but no shard and no mode, which is how F3 happens, and why a dataset's own reader cannot serve validation.
-- **F5. The artifact's hash misses the validation set.** `TrainingArtifact.dataset_hash` is `loop.dataset.content_hash()` (`loop/_loop.py`).
+- **F1. Three evaluation readers** ([#365](https://github.com/jejjohnson/pipekit/issues/365)). `_eval_pass` (Equinox, `backends/equinox/_evaluation.py`), `_validation_batches` (Keras, `backends/keras/_run.py`) and `ValidationStep` each read the validation set their own way.
+- **F2. Streams do not resume** ([#366](https://github.com/jejjohnson/pipekit/issues/366)). `BatchSource.get_state()` returns `None` for a streaming dataset, so after a restart the loop reads the stream again from its first sample.
+- **F3. geopatcher's block reader takes its shard from JAX** ([geotoolz#848](https://github.com/jejjohnson/geotoolz/issues/848)). `XarrayWindowDataset.build_batch_iter` shards by `jax.process_index()` and `jax.process_count()` even when the run has no `ShardingSpec`, and batches B samples on every host, so its global batch is B × P where `BatchSource` gives B.
+- **F4. The `build_batch_iter` hook carries too little** ([#367](https://github.com/jejjohnson/pipekit/issues/367)). It receives a batch size and a seed, but no shard and no mode, which is how F3 happens, and why a dataset's own reader cannot serve validation.
+- **F5. The artifact's hash misses the validation set** ([#368](https://github.com/jejjohnson/pipekit/issues/368)). `TrainingArtifact.dataset_hash` is `loop.dataset.content_hash()` (`loop/_loop.py`).
 
 ## 5. What it builds on
 
@@ -170,11 +170,11 @@ loop = pt.TrainingLoop(model, batches, val_dataset=windows.with_split("val"), lo
 Each step is one PR against pipekit-train, except step 6.
 
 1. **refactor(train): the built-in batcher, and Grain out of the extras (D23).** `_ArrayBatches` generalised to every indexable dataset with the process shard; `BatchSource`'s Grain chain and the Grain state helpers go; Grain moves to the docs group. Test: a dataset read on two processes gives disjoint local batches of B/2 that cover each epoch once, and a run resumed from its checkpoint matches an uninterrupted one. The expected values of tests that depend on Grain's shuffle order change once.
-2. **feat(train): iterables of batches for `dataset=` and `val_dataset=` (D22).** Resume through `get_state` and `set_state`, or by skipping; `build_batch_iter` removed. Closes the F2 and F4 issues. Test: a Grain pipeline and a plain generator train, and both resume to the uninterrupted run's weights.
-3. **refactor(train): one evaluation reader for Equinox and Keras (D24).** `_eval_pass` and `_validation_batches` go. Closes the F1 issue. Test: both backends give the size-weighted validation mean on 70 rows in batches of 32.
-4. **refactor(train): the Bayesian backends read the whole split, and the hash covers validation (D24).** `_bayes.materialize` goes. Closes the F5 issue. Test: the NumPyro and BlackJAX tests pass unchanged, and the hash changes when only the validation set changes.
+2. **feat(train): iterables of batches for `dataset=` and `val_dataset=` (D22).** Resume through `get_state` and `set_state`, or by skipping; `build_batch_iter` removed. Closes #366 and #367. Test: a Grain pipeline and a plain generator train, and both resume to the uninterrupted run's weights.
+3. **refactor(train): one evaluation reader for Equinox and Keras (D24).** `_eval_pass` and `_validation_batches` go. Closes #365. Test: both backends give the size-weighted validation mean on 70 rows in batches of 32.
+4. **refactor(train): the Bayesian backends read the whole split, and the hash covers validation (D24).** `_bayes.materialize` goes. Closes #368. Test: the NumPyro and BlackJAX tests pass unchanged, and the hash changes when only the validation set changes.
 5. **docs(train): Grain recipes.** Workers, per-sample augmentations with geoops, sharding by slicing, and one element per batch for arrays (M1), in the docs, with Grain in the docs group.
-6. **geotoolz: the block reader takes its shard (F3).** `block_batches(batch_size, seed, shard)` with a global batch, in place of `build_batch_iter`; geopatcher's `[train]` extra lists Grain itself. Tracked in geotoolz.
+6. **geotoolz: the block reader takes its shard (F3).** `block_batches(batch_size, seed, shard)` with a global batch, in place of `build_batch_iter`; geopatcher's `[train]` extra lists Grain itself. Tracked in [geotoolz#848](https://github.com/jejjohnson/geotoolz/issues/848).
 
 Later, each a reader of the same internal reader: minibatch SVI (M4); the BlackJAX full-batch samplers beyond NUTS, SMC and Pathfinder on the whole split; SG-MCMC (M6) and minibatch VI (M7) on training batches; an `HMCECS` example with the Taylor proxy (M5).
 
