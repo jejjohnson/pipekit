@@ -175,25 +175,8 @@ class MetricWriter(Protocol):
 
 ### `JSONLWriter`
 
-```python
-@dataclass
-class JSONLWriter:
-    """Append-only JSON Lines metric writer.
+`JSONLWriter` lives in `pipekit_experiment.writers`, beside the `MetricWriter` protocol, and `pipekit_train` re-exports it. It takes `path`, `flush_every` (default 100), `fsync_on_flush`, `layout` (`"nested"` or `"flat"`), `nonfinite` (`"literal"` or `"null"`) and `timestamp`; the defaults write the per-line schema `{"step": int, "metrics": dict[str, float], "timestamp": iso8601}`. `FanoutWriter` in the same module hands each step to several writers.
 
-    Args:
-        path: Output file path. Created if missing.
-        flush_every: How many writes between fsync() calls.
-    """
-
-    path: str
-    flush_every: int = 100
-
-    def write(self, step: int, metrics: Mapping[str, float]) -> None: ...
-    def close(self) -> None: ...
-```
-
-The default writer. No external dependency. Per-line schema:
-`{"step": int, "metrics": dict[str, float], "timestamp": iso8601}`.
 A W&B adapter is ten lines (see `examples/integration.md`).
 
 ---

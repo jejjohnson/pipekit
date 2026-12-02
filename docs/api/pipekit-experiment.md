@@ -21,6 +21,10 @@ Master plan reference: Report 12.
 
 ::: pipekit_experiment.artifacts
 
+## Writers
+
+::: pipekit_experiment.writers
+
 ## Steps
 
 ::: pipekit_experiment.steps
