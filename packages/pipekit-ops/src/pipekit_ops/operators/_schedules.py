@@ -28,6 +28,7 @@ from typing import Any, ClassVar, Self
 
 from pipekit_ops.core._operator import Operator, nested_config
 from pipekit_ops.operators._dicts import _ContainerOperator, require_child
+from pipekit_ops.operators._flow import require_sync
 
 
 __all__ = ["AllOf", "AnyOf", "EveryInterval", "EveryN", "EveryWallSeconds"]
@@ -145,6 +146,7 @@ class EveryInterval(_ContainerOperator):
 
     def __init__(self, interval: float, key: Operator, origin: float = 0.0) -> None:
         require_child(key, "EveryInterval", "key")
+        require_sync(key, "EveryInterval", "key")
         if not interval > 0:
             raise ValueError(f"EveryInterval.interval must be > 0, got {interval!r}.")
         self.interval = interval
@@ -172,6 +174,7 @@ class _AnyAll(_ContainerOperator):
             raise ValueError(f"{name} needs at least one predicate.")
         for i, pred in enumerate(preds):
             require_child(pred, name, f"preds[{i}]")
+            require_sync(pred, name, f"preds[{i}]")
         self.preds = tuple(preds)
 
     def _answers(self, x: Any) -> list[bool]:

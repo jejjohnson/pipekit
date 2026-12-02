@@ -18,6 +18,7 @@ from pipekit_ops import (
     GetIn,
     Identity,
     Lambda,
+    Operator,
     Switch,
     When,
     dumps,
@@ -198,6 +199,38 @@ def test_g7_6_branch_and_switch_hashes_unchanged():
 )
 def test_g7_7_bare_callables_refused(build):
     with pytest.raises(TypeError, match="Lambda"):
+        build()
+
+
+class AsyncFalse(Operator):
+    """A predicate with an ``async def _apply`` that would answer False."""
+
+    async def _apply(self, x):
+        return False
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: When(AsyncFalse(), Identity()),
+        lambda: When(EveryN(1), AsyncFalse()),
+        lambda: When(EveryN(1), Identity(), AsyncFalse()),
+        lambda: EveryInterval(1.0, key=AsyncFalse()),
+        lambda: AnyOf(EveryN(2), AsyncFalse()),
+        lambda: AllOf(AsyncFalse()),
+    ],
+    ids=[
+        "When.pred",
+        "When.if_true",
+        "When.if_false",
+        "EveryInterval.key",
+        "AnyOf",
+        "AllOf",
+    ],
+)
+def test_async_children_are_refused(build):
+    # a coroutine is truthy, so an async predicate would always pick if_true
+    with pytest.raises(TypeError, match="AsyncFalse, whose _apply is async"):
         build()
 
 

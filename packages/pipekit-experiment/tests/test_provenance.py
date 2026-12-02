@@ -54,6 +54,17 @@ def test_git_commit_and_dirty_flag(tmp_path):
     assert provenance([], repo=tmp_path)["git_dirty"] is True
 
 
+def test_untracked_file_is_dirty_whatever_the_status_config(tmp_path):
+    # a repo that hides untracked files from `git status` is still dirty
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "a.txt").write_text("a")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "commit", "-q", "-m", "first")
+    _git(tmp_path, "config", "status.showUntrackedFiles", "no")
+    (tmp_path / "untracked.py").write_text("x = 1")
+    assert provenance([], repo=tmp_path)["git_dirty"] is True
+
+
 def test_no_repo_and_outside_a_checkout_give_none(tmp_path):
     for info in (provenance([]), provenance([], repo=tmp_path)):
         assert info["git_commit"] is None

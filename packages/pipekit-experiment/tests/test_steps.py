@@ -81,6 +81,19 @@ def test_steps_ignores_partials_and_foreign_names(tmp_path):
     assert store.steps() == [1]
 
 
+def test_non_canonical_numeric_name_is_not_a_step(tmp_path):
+    # "99.txt" is not step 99's name, so pruning must not count it
+    store = StepStore(tmp_path / "c", suffix=".txt", keep_last=1)
+    store.directory.mkdir(parents=True)
+    (store.directory / "99.txt").write_text("x")
+    store.save(1, _text(1))
+    store.save(2, _text(2))
+    assert store.steps() == [2]
+    assert store.latest() == store.path(2)
+    assert store.latest().exists()
+    assert (store.directory / "99.txt").exists()
+
+
 def test_empty_store(tmp_path):
     store = StepStore(tmp_path / "missing", suffix=".txt")
     assert store.steps() == []

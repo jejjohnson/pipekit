@@ -120,7 +120,8 @@ class When(Operator):
 
     Raises:
         TypeError: ``pred``, ``if_true`` or ``if_false`` is not an
-            `Operator` (a bare callable ``pred`` is pointed to `Lambda`).
+            `Operator` (a bare callable ``pred`` is pointed to `Lambda`),
+            or its ``_apply`` is async.
 
     Examples:
         >>> from pipekit_ops import Const, EveryN, When, dumps, loads
@@ -140,6 +141,14 @@ class When(Operator):
         require_operator(if_true, "When", "if_true")
         if if_false is not None:
             require_operator(if_false, "When", "if_false")
+        # an async child returns a coroutine, which is always truthy (O15)
+        for field, child in (
+            ("pred", pred),
+            ("if_true", if_true),
+            ("if_false", if_false),
+        ):
+            if child is not None:
+                require_sync(child, "When", field)
         self.pred = pred
         self.if_true = if_true
         self.if_false = if_false if if_false is not None else Identity()
