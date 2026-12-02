@@ -77,7 +77,14 @@ def _git(repo: str | Path | None) -> tuple[str | None, bool | None]:
             check=True,
         )
         status = subprocess.run(
-            ["git", "-C", str(repo), "status", "--porcelain"],
+            [
+                "git",
+                "-C",
+                str(repo),
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+            ],
             capture_output=True,
             text=True,
             check=True,
