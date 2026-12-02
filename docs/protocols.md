@@ -81,7 +81,7 @@ hierarchies satisfy these structurally.
 | Protocol | Contract | Satisfied by |
 |----------|----------|--------------|
 | `ExperimentTracker` | `start_run`, `log_metrics`, `log_artifact`, `end_run` | your own adapters and ad-hoc writers; none ships yet (the `[mlflow]` and `[wandb]` extras only pin those libraries) |
-| `MetricWriter` | `write(step, metrics)`, `close()` | pipekit-train's `JSONLWriter`, your own writers; `TrainingLoop` and sesmax-experiment's run record write to it |
+| `MetricWriter` | `write(step, metrics)`, `close()` | `pipekit_experiment.JSONLWriter` (re-exported by pipekit-train) and `FanoutWriter`, your own writers; `TrainingLoop` and sesmax-experiment's run record write to it |
 | `ModelRegistry` | `store`, `load`, `load_weights`, `list`, `tag` | `LocalModelRegistry`, `S3ModelRegistry` |
 
 ## Training (`pipekit_train`)
@@ -90,7 +90,7 @@ hierarchies satisfy these structurally.
 |----------|--------|----------|
 | `Loss` | `pipekit_train.losses` | Carrier-agnostic loss callable |
 | `Callback` | `pipekit_train.loop` | Training-loop hook points |
-| `MetricWriter` | `pipekit_train.loop` | Metric sink, re-exported from `pipekit_experiment` (`JSONLWriter` is the reference impl) |
+| `MetricWriter` | `pipekit_train.loop` | Metric sink, re-exported from `pipekit_experiment` (`pipekit_experiment.JSONLWriter` is the reference impl) |
 
 ## Benchmarking (`pipekit_evaluate.benchmark`, and `Estimate`, `CovarianceEstimate` and `Scorer` in `pipekit_evaluate.scoring`)
 

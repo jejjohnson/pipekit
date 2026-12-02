@@ -250,7 +250,7 @@ Each public name sits on one rung of the GeoStack role ladder, by the job it doe
 |---|---|---|
 | `pipekit_train.data` | `TrainingDataset`, `ArrayDataset`, `IterableDataset`, `SimulationDataset`, `CachedDataset`, `Split`, `hash_config` | `(input, target)` pairs with a content hash and seeded splits, and the zarr cache |
 | `pipekit_train.losses` | `Loss`, `MSE`, `NLL`, `KL`, `Composite`, `call_loss` | The loss protocol and the common losses, as operators |
-| `pipekit_train.loop` | `TrainingLoop`, `TrainerCarryState`, `ValidationStep`, `Callback`, `EarlyStopping`, `Checkpoint`, `LogToExperiment`, `History`, `MetricWriter`, `JSONLWriter` | The loop as a `StatefulOperator`, its hooks and its metric writers |
+| `pipekit_train.loop` | `TrainingLoop`, `TrainerCarryState`, `ValidationStep`, `Callback`, `EarlyStopping`, `Checkpoint`, `LogToExperiment`, `History`, `MetricWriter`, `JSONLWriter` | The loop as a `StatefulOperator`, its hooks and its metric writers; `MetricWriter` and `JSONLWriter` are re-exported from `pipekit_experiment`, where they live |
 | `pipekit_train.sweep` | `HyperSweep`, `ParameterGrid`, `SweepResult`, `SweepCarryState` | One loop per parameter set, ranked, run one after another |
 | `pipekit_train.backends.equinox` | `EquinoxModelOp`, `TrainState`, `TrainTask`, `train_step`, `save_state`, `restore_state`, `ShardingSpec`, `shard_train_state`, `run` | The reference backend (`equinox` extra) |
 | `pipekit_train.backends.numpyro` | `NumpyroTask`, `NumpyroPredictiveOp`, `run_svi`, `run_mcmc` | SVI and NUTS (`numpyro` extra) |
