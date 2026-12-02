@@ -53,7 +53,9 @@ class TrainingArtifact(_JsonArtifact):
         training_pipeline_yaml: Serialised training pipeline (the
             pipekit-train `TrainingLoop` config, typically as YAML
             or JSON text).
-        dataset_hash: Content hash of the training dataset.
+        dataset_hash: Content hash of the data the model was trained on:
+            the training set, and the validation set when there is one.
+            ``None`` when the data has no content hash.
         trained_model_hash: Content hash of the trained model
             (registry identifier).
         tracker_run_id: External-tracker run reference (e.g.
@@ -67,7 +69,7 @@ class TrainingArtifact(_JsonArtifact):
     """
 
     training_pipeline_yaml: str
-    dataset_hash: str
+    dataset_hash: str | None
     trained_model_hash: str
     tracker_run_id: str | None
     model_registry_uri: str
