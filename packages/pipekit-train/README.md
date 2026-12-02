@@ -122,6 +122,21 @@ pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = 
 
 uv applies `[tool.uv.sources]` only to a project's direct dependencies, so every pipekit package named there is listed in `dependencies` too.
 
+**Caching datasets.** `CachedDataset` writes a dataset to a zarr store on the first epoch and reads it back afterwards, and three extras say where the store can live.
+`cache` installs zarr, for a local directory.
+`s3` installs zarr, fsspec and s3fs, for an `s3://` URI.
+`gcs` installs zarr, fsspec and gcsfs, for a `gs://` URI.
+Name the extra beside the others, as in `pipekit-train[equinox,s3]`, and pass the location as `cache_dir`:
+
+```python
+from pipekit_train import CachedDataset
+
+cached = CachedDataset(source=dataset, cache_dir="s3://bucket/path")
+```
+
+Any other fsspec backend that can write, such as Azure Data Lake, works with its fsspec driver installed, which no extra of ours pulls in.
+The cache is written on first use, so a read-only backend such as HTTP cannot hold a new cache.
+
 ## 🌫️ Quickstart: a plume emulator
 
 The toy plume model takes $`\mathbf{x} = (Q, u) \in \mathbb{R}^{D_x}`$, $`D_x = 2`$, with the emission rate $`Q \sim \mathcal{U}(0.5, 2)`$ (scaled units) and the wind speed $`u \sim \mathcal{U}(1, 5)`$ m/s, and returns the peak enhancement $`\mathbf{y} = h(\mathbf{x}) \in \mathbb{R}^{D_y}`$ at $`D_y = 4`$ distances downwind, $`y_d = Q / (u (1 + d))`$ for $`d = 0, \dots, 3`$. `SimulationDataset` draws $`N = 1{,}000`$ simulations, one seed each, and keeps the first 800 seeds for training and the next 100 for validation. The emulator $`g_\text{emu}(\mathbf{x}; \boldsymbol{\theta})`$ is an MLP with weights $`\boldsymbol{\theta}`$, trained by 300 Adam steps on batches $`\mathcal{D}^{(i)}`$ of $`N_\text{batch} = 32`$ pairs to minimise
