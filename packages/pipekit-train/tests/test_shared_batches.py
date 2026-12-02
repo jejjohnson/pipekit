@@ -7,12 +7,12 @@ import sys
 
 import numpy as np
 import pytest
-from pipekit_train import IterableDataset, TrainingDataset
+from pipekit_train import ArrayDataset, IterableDataset, TrainingDataset
 
 
 pytest.importorskip("grain")
 
-from pipekit_train.backends._batches import BatchSource, is_indexable
+from pipekit_train.backends._batches import BatchSource, eval_batches, is_indexable
 
 
 class _Indexed(TrainingDataset):
@@ -115,6 +115,21 @@ def test_process_shards_are_disjoint() -> None:
         for s in shards
     ]
     assert values[0].isdisjoint(values[1])
+
+
+@pytest.mark.parametrize("kind", ["rows", "iterated"])
+def test_eval_batches_read_the_rows_in_order_with_a_short_last_batch(kind) -> None:
+    x = np.arange(140, dtype=np.float32).reshape(70, 2)
+    y = np.arange(70, dtype=np.float32)[:, None]
+    if kind == "rows":
+        dataset = ArrayDataset(x, y)
+    else:
+        dataset = IterableDataset(list(zip(x, y, strict=True)), content_hash="70")
+    for _ in range(2):  # each call is a new pass
+        batches = list(eval_batches(dataset, 32))
+        assert [len(b[0]) for b in batches] == [32, 32, 6]
+        np.testing.assert_array_equal(np.concatenate([b[0] for b in batches]), x)
+        np.testing.assert_array_equal(np.concatenate([b[1] for b in batches]), y)
 
 
 def test_importing_the_module_imports_neither_jax_nor_keras() -> None:

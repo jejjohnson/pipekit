@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from pipekit_ops import Operator
 
 from pipekit_train.backends import _common
-from pipekit_train.backends._batches import BatchSource, is_indexable, stack_pairs
+from pipekit_train.backends._batches import BatchSource, eval_batches, is_indexable
 from pipekit_train.backends.keras import _checkpoint
 from pipekit_train.backends.keras._backend import import_keras
 from pipekit_train.backends.keras._losses import (
@@ -120,14 +120,19 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
     offset = int(model.optimizer.iterations.numpy()) - start
     feed = _checkpoint.Feed(source, start)
     bridge = _bridge(keras)(loop, period, per_step, feed, mngr, offset)
+    n_val = (
+        _validation_steps(loop.val_dataset, loop.batch_size)
+        if loop.val_dataset is not None
+        else 0
+    )
     try:
         for steps, epochs, initial_epoch in _fit_calls(start, loop.max_steps, period):
             fit_kwargs: dict[str, Any] = {}
             if loop.val_dataset is not None:
-                n_val, val_batches = _validation_batches(
-                    loop.val_dataset, loop.batch_size
-                )
-                fit_kwargs = {"validation_data": val_batches, "validation_steps": n_val}
+                fit_kwargs = {
+                    "validation_data": _repeat_eval(loop.val_dataset, loop.batch_size),
+                    "validation_steps": n_val,
+                }
             model.fit(
                 feed.batches(),
                 steps_per_epoch=steps,
@@ -305,30 +310,25 @@ def _fit_calls(start: int, max_steps: int, period: int) -> list[tuple[int, int, 
     return calls
 
 
-def _validation_batches(dataset: Any, batch_size: int) -> tuple[int, Iterator[Any]]:
-    """Batches of the validation set in order, the last one short, repeated.
+def _validation_steps(dataset: Any, batch_size: int) -> int:
+    """The number of batches in one pass of `eval_batches` over ``dataset``.
 
-    Returns:
-        The number of batches in one pass, and an endless generator of them;
-        ``fit`` reads one pass at each validation.
+    Keras needs it to read one pass from an endless generator; a dataset with
+    no length is counted once, by iterating it.
+
+    Raises:
+        ValueError: If ``dataset`` is empty.
     """
     size = len(dataset) if is_indexable(dataset) else sum(1 for _ in dataset)
     if size == 0:
         raise ValueError("TrainingLoop.val_dataset is empty.")
-    steps = math.ceil(size / batch_size)
+    return math.ceil(size / batch_size)
 
-    def batches() -> Iterator[Any]:
-        while True:
-            batch: list[Any] = []
-            for sample in dataset:
-                batch.append(sample)
-                if len(batch) == batch_size:
-                    yield stack_pairs(batch)
-                    batch = []
-            if batch:
-                yield stack_pairs(batch)
 
-    return steps, batches()
+def _repeat_eval(dataset: Any, batch_size: int) -> Iterator[Any]:
+    """`eval_batches` over ``dataset``, pass after pass; ``fit`` reads one each time."""
+    while True:
+        yield from eval_batches(dataset, batch_size)
 
 
 def _carry(
