@@ -1,4 +1,5 @@
-"""Which leaves the Equinox backend trains (ADR D25), and keys in models (D26).
+"""Which leaves the Equinox backend trains (ADR D25), keys in models (D26),
+and the model it returns (D27).
 
 The optimiser sees the leaves that ``EquinoxModelOp.trainable`` selects, the
 floating-point arrays by default, so a model that holds a PRNG key or an
@@ -22,7 +23,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
-from pipekit_train import MSE, ArrayDataset, Checkpoint, TrainingLoop
+from pipekit_train import MSE, ArrayDataset, Checkpoint, EarlyStopping, TrainingLoop
 from pipekit_train.backends._equinox_ops import trainable_filter
 from pipekit_train.backends.equinox import EquinoxModelOp, TrainState, train_step
 from pipekit_train.backends.equinox._state import _SynthesisedTask
@@ -156,3 +157,50 @@ def test_weights_of_a_model_with_a_key_are_written_as_key_data():
     blob = EquinoxModelOp(_model()).serialize_weights()
     keyless = eqx.tree_at(lambda m: m.key, _model(), jax.random.key_data(_model().key))
     assert blob == EquinoxModelOp(keyless).serialize_weights()
+
+
+class _Climb:
+    """SGD with step size 1 raises w by 1 per step; the validation metric is
+    (w - 3)², so it is lowest after the third step and rises after it."""
+
+    def loss_fn(self, model, batch, key):
+        del batch, key
+        return -model.w, {"loss": -model.w, "dist": (model.w - 3.0) ** 2}
+
+
+class _Scalar(eqx.Module):
+    w: jax.Array
+
+    def __call__(self, x: jax.Array) -> jax.Array:
+        return self.w * x
+
+
+def _climb(restore_best: bool, backend: str = "equinox") -> tuple[float, int]:
+    rows = ArrayDataset(np.zeros((8, 1), np.float32), np.zeros((8, 1), np.float32))
+    stop = EarlyStopping("dist", patience=2, restore_best=restore_best)
+    trained, artifact = TrainingLoop(
+        model_op=EquinoxModelOp(_Scalar(jnp.asarray(0.0))),
+        dataset=rows,
+        val_dataset=rows,
+        task=_Climb(),
+        optimizer_config={"name": "sgd", "learning_rate": 1.0},
+        max_steps=20,
+        batch_size=8,
+        eval_every_n_steps=1,
+        backend=backend,
+        callbacks=(stop,),
+    ).run()
+    return float(trained.module.w), artifact.backend_info["final_step"]
+
+
+def test_restore_best_returns_the_model_of_the_best_evaluation():
+    assert _climb(restore_best=True) == (3.0, 5)
+
+
+def test_without_restore_best_the_last_model_is_returned():
+    assert _climb(restore_best=False) == (5.0, 5)
+
+
+def test_restore_best_is_refused_by_other_backends():
+    with pytest.raises(NotImplementedError, match="restore_best"):
+        _climb(restore_best=True, backend="keras")

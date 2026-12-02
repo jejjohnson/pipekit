@@ -265,7 +265,10 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
             loop.metric_writer.close()
 
     # --- Wrap the trained module + dispatch on_train_end -------------
-    trained_model_op = _wrap_trained_model(loop.model_op, state.model)
+    # A restore_best callback's model replaces the last one (ADR D27).
+    best = _common.best_model(loop.callbacks)
+    final_module = state.model if best is None else unwrap_module(best)
+    trained_model_op = _wrap_trained_model(loop.model_op, final_module)
     final_carry = _carry_state(
         state, loop, last_metrics, model_override=trained_model_op
     )

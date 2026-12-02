@@ -61,6 +61,14 @@ def any_should_stop(callbacks: tuple[Any, ...]) -> bool:
     return any(getattr(cb, "should_stop", False) for cb in callbacks)
 
 
+def best_model(callbacks: tuple[Any, ...]) -> Any | None:
+    """The model a ``restore_best`` callback kept, or ``None`` (ADR D27)."""
+    for cb in callbacks:
+        if getattr(cb, "restore_best", False) and cb.best_model is not None:
+            return cb.best_model
+    return None
+
+
 def resolve_checkpoint_dir(checkpoint_dir: str | None, callback: Any) -> str | None:
     """Return the absolute directory for checkpoints, or ``None`` for no saving.
 
