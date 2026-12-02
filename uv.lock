@@ -3977,7 +3977,7 @@ requires-dist = [
 
 [[package]]
 name = "pipekit-array"
-version = "0.3.1"
+version = "0.3.3"
 source = { editable = "packages/pipekit-array" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -4049,7 +4049,7 @@ provides-extras = ["array"]
 
 [[package]]
 name = "pipekit-evaluate"
-version = "0.3.1"
+version = "0.4.1"
 source = { editable = "packages/pipekit-evaluate" }
 dependencies = [
     { name = "numpy" },
@@ -4237,9 +4237,10 @@ source = { editable = "packages/pipekit-ops" }
 
 [[package]]
 name = "pipekit-train"
-version = "0.3.2"
+version = "0.3.3"
 source = { editable = "packages/pipekit-train" }
 dependencies = [
+    { name = "pipekit-experiment" },
     { name = "pipekit-ops" },
 ]
 
@@ -4310,6 +4311,7 @@ requires-dist = [
     { name = "orbax-checkpoint", marker = "extra == 'equinox'", specifier = ">=0.6" },
     { name = "orbax-checkpoint", marker = "extra == 'keras'", specifier = ">=0.6" },
     { name = "pipekit-cycle", marker = "extra == 'cycle'", editable = "packages/pipekit-cycle" },
+    { name = "pipekit-experiment", editable = "packages/pipekit-experiment" },
     { name = "pipekit-experiment", marker = "extra == 'experiment'", editable = "packages/pipekit-experiment" },
     { name = "pipekit-ops", editable = "packages/pipekit-ops" },
     { name = "s3fs", marker = "extra == 's3'", specifier = ">=2024.0" },

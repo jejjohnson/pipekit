@@ -189,7 +189,7 @@ The ten top-level names are exported from `pipekit_experiment` and listed in its
 | Module | Symbols | Notes |
 |---|---|---|
 | `pipekit_experiment.registry` | `LocalModelRegistry`, `S3ModelRegistry`, `HashMismatchError` | Content-addressed storage on a local disk or any fsspec URI (`s3`), with `store`, `load`, `load_weights`, `list`, `tag` and `resolve_tag` |
-| `pipekit_experiment.protocols` | `ModelRegistry`, `ExperimentTracker` | Runtime-checkable seams for registries and trackers |
+| `pipekit_experiment.protocols` | `ModelRegistry`, `ExperimentTracker`, `MetricWriter` | Runtime-checkable seams for registries, trackers and the writers of per-step metrics |
 | `pipekit_experiment.run` | `Run`, `RunMetrics`, `RunArtifacts` | Plain records of a run, its metric series and its attached files |
 | `pipekit_experiment.artifacts` | `TrainingArtifact`, `InferenceArtifact` | JSON records that pin what a training or inference run used |
 | `pipekit_experiment.bridges.dvc` | `DVCDatasetVersioning` | Dataset hashes through the DVC CLI (`dvc`) |
@@ -232,7 +232,7 @@ pipekit-experiment is one package of the pipekit [uv workspace](https://docs.ast
 | Flow steps for `MetaflowStepAdapter` (the `metaflow` extra) | [`Metaflow`](https://github.com/Netflix/metaflow) |
 | Experiment tracking behind `ExperimentTracker` (the `mlflow` and `wandb` extras, no adapter yet) | [`MLflow`](https://github.com/mlflow/mlflow) and [`W&B`](https://github.com/wandb/wandb) |
 
-Dependencies point one way: pipekit-experiment imports pipekit-ops and nothing else from the workspace (not pipekit-array, though array-backed operators store like any other), and no package it builds on imports it. Inside the workspace, pipekit-train's `experiment` extra makes `TrainingLoop.run()` return a `TrainingArtifact` (it imports `pipekit_experiment.artifacts` when the package is installed), and its `Checkpoint` and `LogToExperiment` callbacks take any `ModelRegistry` or `ExperimentTracker` by shape; pipekit-jax imports nothing from it, and `JaxModelOp.from_registry` reads weights from any `ModelRegistry`; the `pipekit` umbrella installs it. Outside the workspace, vardax lists it in its `persist` extra and geostack's report notebooks import `LocalModelRegistry`.
+Dependencies point one way: pipekit-experiment imports pipekit-ops and nothing else from the workspace (not pipekit-array, though array-backed operators store like any other), and no package it builds on imports it. Inside the workspace, pipekit-train depends on it for the `MetricWriter` protocol that `TrainingLoop` writes to, its `TrainingLoop.run()` returns a `TrainingArtifact` from `pipekit_experiment.artifacts`, and its `Checkpoint` and `LogToExperiment` callbacks take any `ModelRegistry` or `ExperimentTracker` by shape; pipekit-jax imports nothing from it, and `JaxModelOp.from_registry` reads weights from any `ModelRegistry`; the `pipekit` umbrella installs it. Outside the workspace, vardax lists it in its `persist` extra and geostack's report notebooks import `LocalModelRegistry`.
 
 ## 🌳 Repository layout
 
@@ -241,7 +241,7 @@ packages/pipekit-experiment/
 ├── src/pipekit_experiment/
 │   ├── __init__.py      ← the ten public names
 │   ├── registry.py      ← LocalModelRegistry, S3ModelRegistry, HashMismatchError
-│   ├── protocols.py     ← ModelRegistry, ExperimentTracker
+│   ├── protocols.py     ← ModelRegistry, ExperimentTracker, MetricWriter
 │   ├── run.py           ← Run, RunMetrics, RunArtifacts
 │   ├── artifacts.py     ← TrainingArtifact, InferenceArtifact
 │   └── bridges/         ← dvc.py, hydra.py, metaflow.py, one module per tool (X1)

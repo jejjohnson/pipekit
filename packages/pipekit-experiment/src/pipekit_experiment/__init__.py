@@ -3,8 +3,9 @@
 The boundary between pipekit pipelines and external orchestration
 tools (DVC, Hydra, Metaflow, …). Two pieces:
 
-- **Protocols** (`protocols`): `ExperimentTracker`, `ModelRegistry`
-  — runtime-checkable seams that tool integrations satisfy structurally.
+- **Protocols** (`protocols`): `ExperimentTracker`, `MetricWriter`,
+  `ModelRegistry` — runtime-checkable seams that tool integrations satisfy
+  structurally.
 - **Run records** (`run`): `Run`, `RunMetrics`, `RunArtifacts`.
 - **Model registry** (`registry`): `LocalModelRegistry` (always
   available); `S3ModelRegistry` (behind ``[s3]`` extra, fsspec-backed);
@@ -22,7 +23,7 @@ See master plan Report 12.
 """
 
 from pipekit_experiment.artifacts import InferenceArtifact, TrainingArtifact
-from pipekit_experiment.protocols import ExperimentTracker, ModelRegistry
+from pipekit_experiment.protocols import ExperimentTracker, MetricWriter, ModelRegistry
 from pipekit_experiment.registry import (
     HashMismatchError,
     LocalModelRegistry,
@@ -36,6 +37,7 @@ __all__ = [
     "HashMismatchError",
     "InferenceArtifact",
     "LocalModelRegistry",
+    "MetricWriter",
     "ModelRegistry",
     "Run",
     "RunArtifacts",
