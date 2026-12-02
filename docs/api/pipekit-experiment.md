@@ -21,6 +21,10 @@ Master plan reference: Report 12.
 
 ::: pipekit_experiment.artifacts
 
+## Steps
+
+::: pipekit_experiment.steps
+
 ## Bridges
 
 `pipekit_experiment.bridges` has one module per tool, as in pipekit-array ([X1](https://github.com/jejjohnson/pipekit/blob/main/packages/pipekit-experiment/docs/design/decisions.md)).

@@ -11,6 +11,7 @@ tools (DVC, Hydra, Metaflow, …). Two pieces:
   available); `S3ModelRegistry` (behind ``[s3]`` extra, fsspec-backed);
   `HashMismatchError` when stored content no longer matches its hash.
 - **Artifacts** (`artifacts`): `TrainingArtifact`, `InferenceArtifact`.
+- **Steps** (`steps`): `StepStore`, numbered checkpoints that a crash cannot corrupt.
 
 Bridges to other tools live under `pipekit_experiment.bridges.<tool>`,
 as in pipekit-array, and are gated behind their tool's optional extra:
@@ -30,6 +31,7 @@ from pipekit_experiment.registry import (
     S3ModelRegistry,
 )
 from pipekit_experiment.run import Run, RunArtifacts, RunMetrics
+from pipekit_experiment.steps import StepStore
 
 
 __all__ = [
@@ -43,6 +45,7 @@ __all__ = [
     "RunArtifacts",
     "RunMetrics",
     "S3ModelRegistry",
+    "StepStore",
     "TrainingArtifact",
 ]
 
