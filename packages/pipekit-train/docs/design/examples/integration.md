@@ -148,6 +148,8 @@ trained_somax, _ = loop.run()
 The `MetricWriter` Protocol is ten lines for any backend tracker:
 
 ```python
+from collections.abc import Mapping
+
 import wandb
 
 
@@ -157,7 +159,7 @@ class WandbWriter:
     def __init__(self, project: str, name: str) -> None:
         wandb.init(project=project, name=name)
 
-    def write(self, step: int, metrics: dict[str, float]) -> None:
+    def write(self, step: int, metrics: Mapping[str, float]) -> None:
         wandb.log(metrics, step=step)
 
     def close(self) -> None:

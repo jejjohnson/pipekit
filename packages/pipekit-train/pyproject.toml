@@ -12,6 +12,8 @@ requires-python = ">=3.12"
 classifiers = ["Development Status :: 1 - Planning"]
 # pipekit-experiment owns the `MetricWriter` protocol the loop writes to
 # (pipekit#340); it needs only pipekit-ops, so it costs no other install.
+# TODO: raise to pipekit-experiment>=0.2.2 once 0.2.2 is released (a higher
+# pin cannot resolve inside the workspace until the release bumps the member).
 dependencies = ["pipekit-ops>=0.4.0", "pipekit-experiment>=0.2.1"]
 
 [project.optional-dependencies]
