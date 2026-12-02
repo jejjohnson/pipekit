@@ -1,11 +1,11 @@
 ---
-status: proposed
-version: 0.1.0
+status: accepted
+version: 0.2.0
 ---
 
 # Design: what the Equinox backend trains and what it returns
 
-The Equinox backend hands the optimiser every array in the model, and returns the model as it was at the last step. This page proposes three changes. The optimiser should see only the leaves that are meant to be trained, a model that holds a PRNG key should train and save, and a run should be able to return the model at its best validation score. The case that found all three is a normalizing flow from gauss_flows, trained in its docs through `TrainingLoop` in place of flowjax's `fit_to_data` ([gauss_flows#221](https://github.com/jejjohnson/gauss_flows/issues/221)). D25 to D27 in [`decisions.md`](decisions.md) record the choices.
+The Equinox backend hands the optimiser every array in the model, and returns the model as it was at the last step. This page proposes three changes. The optimiser should see only the leaves that are meant to be trained, a model that holds a PRNG key should train and save, and a run should be able to return the model at its best validation score. The case that found all three is a normalizing flow from gauss_flows, trained in its docs through `TrainingLoop` in place of flowjax's `fit_to_data` ([gauss_flows#221](https://github.com/jejjohnson/gauss_flows/issues/221)). D25 to D27 in [`decisions.md`](decisions.md) record the choices, which the owner accepted on 2 Dec 2026 with both recommendations of §10.
 
 ## 1. Motivation
 
@@ -78,17 +78,18 @@ Read: flowjax's `fit_to_data` partitions with `eqx.is_inexact_array` and `is_lea
 # today: every array is a parameter
 EquinoxModelOp(module)
 
-# proposed (D25): the leaves the optimiser sees; default eqx.is_inexact_array
+# proposed (D25): the leaves the optimiser sees, as an Equinox filter spec;
+# default eqx.is_inexact_array
 EquinoxModelOp(module, trainable=eqx.is_inexact_array)
-# a filter function on leaves, or a function from the module to a pytree of booleans
-EquinoxModelOp(module, trainable=lambda m: jax.tree.map(
-    eqx.is_inexact_array, m, is_leaf=lambda x: isinstance(x, paramax.NonTrainable)))
+# a filter function on leaves, or a pytree of booleans that is a prefix of the module
+EquinoxModelOp(module, trainable=jax.tree.map(
+    eqx.is_inexact_array, module, is_leaf=lambda x: isinstance(x, paramax.NonTrainable)))
 
 # proposed (D27): keep a reference to the model at each improvement, return it at the end
 EarlyStopping(metric="loss", patience=30, restore_best=True)
 ```
 
-Inside the backend (D25), `TrainState.create` and `train_step` use `eqx.filter(model, trainable)` for the optimiser and `eqx.combine` to put the updated leaves back. The gradient is taken through the same partition, so the gradient and parameter trees always match. Checkpoints keep `eqx.is_array`, because the optimiser state holds integer counters that a resume needs.
+`trainable` is whatever `eqx.partition` takes as its filter spec, so a frozen leaf is excluded by a pytree of booleans built once from the module, as above. Inside the backend (D25), `TrainState.create` and `train_step` use `eqx.partition(model, trainable)` for the optimiser and `eqx.combine` to put the updated leaves back. The gradient is taken through the same partition, so the gradient and parameter trees always match. Checkpoints keep `eqx.is_array`, because the optimiser state holds integer counters that a resume needs.
 
 For D26, the checkpoint and both weight writers save a typed key as `jax.random.key_data(key)` and rebuild it on load with `jax.random.wrap_key_data(data, impl=jax.random.key_impl(skeleton_leaf))`. The weight signature records the key's implementation, so a blob saved with one implementation does not load into a skeleton built with another.
 
@@ -129,8 +130,8 @@ trained, _ = TrainingLoop(
 ### 8.2 A frozen rotation under AdamW
 
 ```python
-model = EquinoxModelOp(flow, trainable=lambda m: jax.tree.map(
-    eqx.is_inexact_array, m, is_leaf=lambda x: isinstance(x, paramax.NonTrainable)))
+model = EquinoxModelOp(flow, trainable=jax.tree.map(
+    eqx.is_inexact_array, flow, is_leaf=lambda x: isinstance(x, paramax.NonTrainable)))
 # the NonTrainable matrix gets no optimiser state and no weight decay
 ```
 
@@ -138,17 +139,17 @@ pipekit does not import paramax: the filter comes from the user, as Equinox's ow
 
 ## 9. Plan
 
-1. **fix(train): the Equinox optimiser sees the trainable leaves only (D25).** `trainable` on `EquinoxModelOp`, the partition in `TrainState.create` and `train_step`, and the Keras bridge reads the same attribute. Test: a model with a key leaf and an integer leaf trains; a `stop_gradient`-frozen leaf does not move under AdamW when the filter excludes it.
+1. **fix(train): the Equinox optimiser sees the trainable leaves only (D25).** `trainable` on `EquinoxModelOp`, and the partition in `TrainState.create` and `train_step`. The Keras bridge, `EquinoxLayer`, already partitions with `eqx.is_inexact_array`; a filter of its own is left for later, because `trainable` is already a Keras layer argument with another meaning. Test: a model with a key leaf and an integer leaf trains; a `stop_gradient`-frozen leaf does not move under AdamW when the filter excludes it.
 2. **fix(train, jax): key leaves round-trip (D26).** Key data in `save_state`, `restore_state`, `EquinoxModelOp.serialize_weights` and pipekit-jax's `serialize_weights` and `with_weights`. Test: a model with a key leaf checkpoints, resumes and reloads its weights with the same key.
 3. **feat(train): `EarlyStopping(restore_best=True)` (D27).** Test: with a validation loss that rises after its minimum, the returned model is the one at the minimum, and the artifact hash is that model's.
 4. **Release** pipekit-train with all three; gauss_flows's docs group pins the tag.
 
 Each is filed as its own issue once the page is agreed.
 
-## 10. Open questions
+## 10. Resolved questions
 
-1. **Where `trainable` lives.** This page puts it on `EquinoxModelOp`, because it describes the model and keeps `TrainingLoop` free of backend arguments. The alternative is an argument of `TrainingLoop`, beside `optimizer_config`, which is where an optimiser's options live today.
-2. **Keeping the best without stopping.** `EarlyStopping("loss", patience=max_evals, restore_best=True)` keeps the best model and never stops. If that reads badly, a separate `KeepBest(metric)` callback could hold the model and leave `EarlyStopping` to stopping alone.
+1. **Where `trainable` lives.** On `EquinoxModelOp`, because it describes the model and keeps `TrainingLoop` free of backend arguments (owner, 2 Dec 2026). The alternative was an argument of `TrainingLoop`, beside `optimizer_config`.
+2. **Keeping the best without stopping.** `EarlyStopping("loss", patience=max_evals, restore_best=True)` keeps the best model and never stops; no separate `KeepBest` callback (owner, 2 Dec 2026).
 
 ## 11. References
 
