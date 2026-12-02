@@ -73,6 +73,13 @@ def test_jsonl_writer_satisfies_metric_writer(tmp_path):
     assert isinstance(writer, MetricWriter)
 
 
+def test_metric_writer_is_pipekit_experiments_protocol():
+    """pipekit-train re-exports the one protocol; it does not define its own."""
+    import pipekit_experiment
+
+    assert MetricWriter is pipekit_experiment.MetricWriter
+
+
 def test_callback_protocol_describes_full_hook_surface():
     """The Protocol enumerates all five hooks as the type-checker contract."""
     for hook in _HOOKS:

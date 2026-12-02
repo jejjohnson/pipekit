@@ -1,34 +1,27 @@
-"""Metric writer protocol + default JSON Lines implementation.
+"""The default JSON Lines metric writer, and the protocol it follows.
 
 `MetricWriter` is the carrier-agnostic seam where per-step metrics
-land when no `ExperimentTracker` is attached. `JSONLWriter` is the
-default; W&B, TensorBoard, and other writers are user-supplied per
-``docs/design/examples/integration.md``.
+land when no `ExperimentTracker` is attached. It lives in
+pipekit-experiment, beside `ExperimentTracker`, so that one writer serves
+this loop and sesmax-experiment's run record; it is re-exported here.
+`JSONLWriter` is the default; W&B, TensorBoard, and other writers are
+user-supplied per ``docs/design/examples/integration.md``.
 """
 
 from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
+
+from pipekit_experiment.protocols import MetricWriter
 
 
-@runtime_checkable
-class MetricWriter(Protocol):
-    """Where per-step metrics go when no tracker is attached.
-
-    Implementations: JSONL (default), in-memory list, W&B,
-    TensorBoard. The trainer calls ``write`` per logged step.
-
-    See ``docs/design/api/components.md``.
-    """
-
-    def write(self, step: int, metrics: dict[str, float]) -> None: ...
-
-    def close(self) -> None: ...
+__all__ = ["JSONLWriter", "MetricWriter"]
 
 
 @dataclass
@@ -38,6 +31,10 @@ class JSONLWriter:
     Each ``write`` appends one line of the form::
 
         {"step": int, "metrics": {name: float, ...}, "timestamp": iso8601}
+
+    A number that is not finite is written as Python's ``json`` writes it
+    (``NaN``, ``Infinity``, ``-Infinity``), which Python's ``json`` reads back
+    but strict JSON parsers reject.
 
     The file is opened lazily on the first ``write``. Records are
     written into Python's text-IO buffer immediately and that buffer
@@ -67,7 +64,7 @@ class JSONLWriter:
     _file: Any = field(default=None, init=False, repr=False, compare=False)
     _writes_since_flush: int = field(default=0, init=False, repr=False, compare=False)
 
-    def write(self, step: int, metrics: dict[str, float]) -> None:
+    def write(self, step: int, metrics: Mapping[str, float]) -> None:
         """Append one record."""
         if self._file is None:
             path = Path(self.path)
