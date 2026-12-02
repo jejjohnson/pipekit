@@ -7,7 +7,7 @@ version: 0.1.0
 
 Ten phases, each a pull request or two.
 P1 to P5 have shipped, in pipekit-ops 0.2.1; P6 is still deferred.
-P7 is built and not yet released; P8 to P10 are proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
+P7 and the pipekit-ops part of P8 are built and not yet released; the pipekit-cycle part of P8, P9 and P10 are proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
 
 | Phase | Status | Pull requests |
 |---|---|---|
@@ -18,7 +18,7 @@ P7 is built and not yet released; P8 to P10 are proposed. P7 to P10 move into pi
 | P5 | shipped | #217 |
 | P6 | deferred | none yet |
 | P7 | built | this change (no pull request yet) |
-| P8 | proposed | none yet |
+| P8 | pipekit-ops part built; pipekit-cycle part proposed | this change (no pull request yet) |
 | P9 | proposed | none yet |
 | P10 | proposed | none yet |
 
@@ -216,7 +216,7 @@ Measured (`tests/test_schedules.py`):
 - G7-7: a bare `lambda` as `EveryInterval`'s `key`, as a child of `AnyOf` or `AllOf`, or as `When`'s `pred` raises `TypeError` naming `Lambda`.
 - G0-3: `import pipekit_ops` still loads only standard-library modules.
 
-## P8: a stop that a loop returns (proposed)
+## P8: a stop that a loop returns
 
 sesmax-experiment stops a `pipekit_cycle.Cycle` by raising its own `RunStopped(reason, frame, resumable, complete)` from inside a step, and keeps the last frame with a `Tap` that writes into a list, because the loop has no way to stop early and hand back where it was.
 `Recurrence` can stop early, but its `condition_op` returns a bool, so it cannot say why or whether the run may continue; pipekit-train's callbacks carry a third version of the same idea as `should_stop`.
@@ -235,7 +235,19 @@ pipekit-train's `should_stop` moving onto `Stop` is a separate change in that pa
 | G8-6 | Hashes kept | `pipeline_hash` of `Cycle` and `Recurrence` is unchanged (pinned in a test) |
 
 **Risk:** a `Stop` raised inside a `Map`, `Retry` or `Try` is caught or collected there before the loop sees it.
-**Fallback:** `Retry`, `Try` and `Map(on_error=…)` re-raise `Stop` without counting it as a failure, with a gate that checks each.
+**Resolved by design:** `Stop` subclasses `BaseException`, as `KeyboardInterrupt` and `GeneratorExit` do, so it passes through every `except Exception` in the stack (`Map`'s per-item handler, and `Try`, `Retry` and `Coalesce` with `on=(Exception,)`) with no change to those operators; only an explicit `on=(Stop,)` or `on=(BaseException,)` catches it.
+The fallback first written here (make `Stop` an `Exception`, and have `Retry`, `Try` and `Map(on_error=…)` re-raise it) is not needed, and pass-through tests check each case instead.
+
+**Built in this change** (#382), the pipekit-ops part: `Stop` in `pipekit_ops/core/_stop.py`, exported from `pipekit_ops.core` and `pipekit_ops` and recorded under `pipekit_ops`, and `Until`, which catches a `Stop` raised by `op` or `pred`, records it as `until.stop` and returns its carrier, with `until.stop` reset to `None` at the start of each call.
+The pipekit-cycle part (`Cycle` and `Recurrence`, G8-1, G8-3, G8-4 and G8-6) is #383, after a pipekit-ops release that holds `Stop`.
+Measured (`tests/test_stop.py`):
+
+- G8-2: `resumable` and `complete` reach the caught exception unchanged in every combination, and default to `False`.
+- G8-5: `pickle.loads(pickle.dumps(Stop("r", 1.0, resumable=True)))` keeps the reason, the carrier and both flags (`Stop` pickles through `__reduce__`).
+- `Until`: a `Stop` raised at the third call of `op` returns its carrier ($x_2 = 4$ from $x_0 = 1$) with `op` called 3 times, and `until.stop` holds it; the next call, which ends on `pred`, has `until.stop is None`. A `Stop` raised by `pred` is honoured too, and other exceptions pass through as before.
+- Pass-through: a `Stop` reaches the caller through `Try(op, Const(0), on=(Exception,))`, `Retry(op, attempts=3, base_delay=0, on=(Exception,))` (with `op` called once) and `Timeout(op, 1.0)`; `Try(…, on=(Stop,))` catches it.
+- Pass-through in `Map`: under `executor="serial"` and `"thread"`, with each of `on_error="raise"`, `"collect"` and `"log_and_continue"`, a `Stop` raised by item 3 of 10 reaches the caller as a `Stop`, not a `MapError`, and nothing is logged at WARNING or above.
+- `Until`'s `pipeline_hash` is pinned at its value at `be1b64a` and unchanged, before and after a call that sets `until.stop`.
 
 ## P9: setup and teardown (proposed)
 

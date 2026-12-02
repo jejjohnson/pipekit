@@ -7,7 +7,7 @@ and `pipekit_ops.testing` from all of them.
   registry, `backend_of`, `to_backend`, `Signature`, `guard`, `is_traced`,
   `on_import` and `import_optional`.
 - `pipekit_ops.core`: `Operator`, `ConfigMixin`, `Sequential`, `Graph`,
-  `StatefulOperator`, `CarryState`, `Predictor`, `pipe` and `compose`; and the
+  `StatefulOperator`, `CarryState`, `Predictor`, `Stop`, `pipe` and `compose`; and the
   helpers for libraries that write operators (`nested_config`,
   `require_operator`, `resolve_loaded`, `record_under`, `record_moves`).
 - `pipekit_ops.saving`: `dumps`, `loads`, `loads_sandboxed`, `pipeline_hash`
@@ -72,6 +72,7 @@ from pipekit_ops.core import (
     Predictor,
     Sequential,
     StatefulOperator,
+    Stop,
     complement,
     compose,
     compose_left,
@@ -252,6 +253,7 @@ __all__ = [
     "Snapshot",
     "SortBy",
     "StatefulOperator",
+    "Stop",
     "Store",
     "Switch",
     "Take",
