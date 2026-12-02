@@ -184,7 +184,7 @@ The [quickstart](https://jejjohnson.github.io/pipekit/quickstart-experiment/) ta
   </picture>
 </p>
 
-The ten top-level names are exported from `pipekit_experiment` and listed in its `__all__`; the bridges are imported from their modules under `pipekit_experiment.bridges`, one module per tool. The package defines no Operator of its own: geostack's [pipekit shelf page](https://github.com/jejjohnson/geostack/blob/main/docs/design/skill_tree_pipekit.md) places it beside the role ladder, with orchestration, because it stores, records and hands over the steps and recipes that pipekit-ops builds.
+The eleven top-level names are exported from `pipekit_experiment` and listed in its `__all__`; the bridges are imported from their modules under `pipekit_experiment.bridges`, one module per tool. The package defines no Operator of its own: geostack's [pipekit shelf page](https://github.com/jejjohnson/geostack/blob/main/docs/design/skill_tree_pipekit.md) places it beside the role ladder, with orchestration, because it stores, records and hands over the steps and recipes that pipekit-ops builds.
 
 | Module | Symbols | Notes |
 |---|---|---|
@@ -192,6 +192,7 @@ The ten top-level names are exported from `pipekit_experiment` and listed in its
 | `pipekit_experiment.protocols` | `ModelRegistry`, `ExperimentTracker`, `MetricWriter` | Runtime-checkable seams for registries, trackers and the writers of per-step metrics |
 | `pipekit_experiment.run` | `Run`, `RunMetrics`, `RunArtifacts` | Plain records of a run, its metric series and its attached files |
 | `pipekit_experiment.artifacts` | `TrainingArtifact`, `InferenceArtifact` | JSON records that pin what a training or inference run used |
+| `pipekit_experiment.steps` | `StepStore` | Numbered checkpoints written under a temporary name and renamed when complete, with the newest `keep_last` kept and every `keep_every`-th step archived |
 | `pipekit_experiment.bridges.dvc` | `DVCDatasetVersioning` | Dataset hashes through the DVC CLI (`dvc`) |
 | `pipekit_experiment.bridges.hydra` | `HydraConfigLoader` | Pipelines to and from Hydra `_target_` configs, with a sandboxed loader (`hydra`) |
 | `pipekit_experiment.bridges.metaflow` | `MetaflowStepAdapter` | An operator as a Metaflow `@step` (`metaflow`) |
@@ -239,11 +240,12 @@ Dependencies point one way: pipekit-experiment imports pipekit-ops and nothing e
 ```
 packages/pipekit-experiment/
 ├── src/pipekit_experiment/
-│   ├── __init__.py      ← the ten public names
+│   ├── __init__.py      ← the eleven public names
 │   ├── registry.py      ← LocalModelRegistry, S3ModelRegistry, HashMismatchError
 │   ├── protocols.py     ← ModelRegistry, ExperimentTracker, MetricWriter
 │   ├── run.py           ← Run, RunMetrics, RunArtifacts
 │   ├── artifacts.py     ← TrainingArtifact, InferenceArtifact
+│   ├── steps.py         ← StepStore
 │   └── bridges/         ← dvc.py, hydra.py, metaflow.py, one module per tool (X1)
 ├── tests/               ← one file per module and per bridge
 └── docs/design/         ← decisions.md
