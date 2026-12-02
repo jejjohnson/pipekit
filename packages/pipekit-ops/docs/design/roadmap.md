@@ -7,7 +7,7 @@ version: 0.1.0
 
 Ten phases, each a pull request or two.
 P1 to P5 have shipped, in pipekit-ops 0.2.1; P6 is still deferred.
-P7 to P10 are proposed: they move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
+P7 is built and not yet released; P8 to P10 are proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
 
 | Phase | Status | Pull requests |
 |---|---|---|
@@ -17,7 +17,7 @@ P7 to P10 are proposed: they move into pipekit-ops what sesmax-experiment's chun
 | P4 | shipped | #216 |
 | P5 | shipped | #217 |
 | P6 | deferred | none yet |
-| P7 | proposed | none yet |
+| P7 | built | this change (no pull request yet) |
 | P8 | proposed | none yet |
 | P9 | proposed | none yet |
 | P10 | proposed | none yet |
@@ -174,7 +174,7 @@ G5-1 to G5-5 pass (`tests/test_observe_qc_p5.py`, 32 tests).
 Its gates are written with its design; the P3 refusal (G3-7) is lifted operator by operator.
 Nothing of P6 has been built yet.
 
-## P7: schedules as predicate operators (proposed)
+## P7: schedules as predicate operators
 
 sesmax-experiment decides when a stage of a run is due with [`Due`](https://github.com/jejjohnson/sesmax/blob/main/packages/sesmax-experiment/src/sesmax_experiment/_src/run/schedules.py): `every_chunks(n)`, `every_sim_seconds(interval)` and `every_wall_seconds(interval)`, combined with `|` and `&` and labelled for the run's manifest.
 None of it is specific to a model; any loop that checkpoints, logs or evaluates needs the same three clocks.
@@ -201,6 +201,20 @@ Adds three stateful predicate operators and two combinators to `pipekit_ops.oper
 
 **Risk:** `forbid_in_yaml` is a class variable, and `from_state` checks it on the class, so `Branch` cannot be safe for one instance and flagged for another without changing that check.
 **Fallback:** leave `Branch` and `Switch` as they are, and add one new class, `When(pred, if_true, if_false)`, which takes only an `Operator` predicate and is not flagged.
+
+**Built in this change** (#381), with the fallback taken as the owner decided: `Branch` and `Switch` are unchanged, and the new `When(pred, if_true, if_false=Identity())` takes only an `Operator` predicate and is not flagged, so G7-5 and G7-7 are checked on `When` in place of `Branch`.
+The six operators live in `pipekit_ops/operators/_schedules.py` and `_control.py`, and the schedules' counts, times and last key values are not in their configs, so a loaded copy starts from zero.
+`EveryWallSeconds` leaves its `clock` out of the config too: a loaded copy reads `time.monotonic`.
+Measured (`tests/test_schedules.py`):
+
+- G7-1: `EveryN(3)` over 10 calls is due at calls 3, 6 and 9.
+- G7-2: on the fake clock, `EveryWallSeconds(1.0)` is due at calls 3, 6 and 9 of 10.
+- G7-3: `EveryInterval(1.0, key=Get("t"))` is due at 1.2 and 2.1 only; 0.1 added ten times in a loop is `0.9999999999999999` and counts as reaching 1.0. (`sum([0.1] * 10)` is exactly 1.0 on Python 3.12 and later, which compensates the rounding, so the test adds in a loop.)
+- G7-4: `AnyOf(EveryN(2), EveryN(3))` over 6 calls is due at calls 2, 3, 4 and 6; `AllOf` of the same over 12 calls is due at 6 and 12.
+- G7-5: the five schedules and `When(EveryN(2), Identity())` pass `assert_round_trip`, and each has a case in the gate A1 sweep (`tests/test_gate_a1_round_trip.py`), which lists no operator without one.
+- G7-6: `pipeline_hash` of a `Branch` and a `Switch` built with a callable is pinned at its value at `be1b64a` and unchanged.
+- G7-7: a bare `lambda` as `EveryInterval`'s `key`, as a child of `AnyOf` or `AllOf`, or as `When`'s `pred` raises `TypeError` naming `Lambda`.
+- G0-3: `import pipekit_ops` still loads only standard-library modules.
 
 ## P8: a stop that a loop returns (proposed)
 
