@@ -7,7 +7,7 @@ version: 0.1.0
 
 The groups other than execution, in the order of [README.md](README.md).
 Each section says what was wrong before this design (at `903b0c3`), what the operators do, and how the Sentinel-2 job uses them.
-Every operator on this page has shipped, in phases P1 to P5 of [../roadmap.md](../roadmap.md); where the build departed from the design, an "As built" note says so.
+Every operator in sections 1 to 5 has shipped, in phases P1 to P5 of [../roadmap.md](../roadmap.md); those in section 6 are built in phase P7 and not yet released. Where the build departed from the design, an "As built" note says so.
 
 ## 1. Dict plumbing
 
@@ -291,4 +291,31 @@ check_dims = pk.AssertSignature("band y x", dtype="uint16")
 note = pk.Log("read {n}: {signature}", level="DEBUG")
 # today (pipekit-ops)
 screen = check_dims | check_valid | note
+```
+
+## 6. Schedules and When
+
+Built in phase P7 (#381), in `packages/pipekit-ops/src/pipekit_ops/operators/_schedules.py` and `_control.py`.
+A schedule is a predicate operator that says whether a step is due on this call, so "every 20 chunks or every 30 minutes" is one saved operator instead of a closure.
+
+- `EveryN(n)` is due on calls $n, 2n, 3n, \dots$, counting from 1.
+- `EveryWallSeconds(seconds, clock=time.monotonic)` is due on the first call at least `seconds` after it was made or was last due.
+- `EveryInterval(interval, key, origin=0.0)` reads a number $t$ with the operator `key` and is due on the call in which $c(t) = \lfloor (t - t_0)(1 + 10^{-9}) / \Delta \rfloor$ grows, where $\Delta$ is `interval` and $t_0$ is `origin`; a call that jumps over several multiples is due once.
+- `AnyOf(*preds)` and `AllOf(*preds)` call every child on every call, without short-circuiting, so a counting child keeps its count; `|` is already the pipe, so they stand in for "or" and "and".
+- `When(pred, if_true, if_false=Identity())` runs `if_true` when the operator `pred` is truthy and `if_false` otherwise.
+
+A schedule's count, last time or last key value is not in its config, so a loaded copy starts from zero; `EveryWallSeconds` leaves its `clock` out too, and a loaded copy reads `time.monotonic`.
+`When` is `Branch` with an operator predicate: it is not flagged `forbid_in_yaml`, so it round-trips, while `Branch` and `Switch` keep their callables and their hashes.
+A bare `lambda` as a key, a child or `When`'s predicate is refused with a `TypeError` that names `Lambda`.
+
+```python
+# Shapes: one carrier per chunk of a run
+# today (pipekit-ops)
+checkpoint_due = pk.AnyOf(pk.EveryN(20), pk.EveryWallSeconds(1800.0))
+# today (pipekit-ops)
+daily = pk.EveryInterval(86_400.0, key=pk.GetIn(["info", "t1"]))
+# user
+write = WriteCheckpoint()
+# today (pipekit-ops)
+stage = pk.When(checkpoint_due, write)
 ```

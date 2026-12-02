@@ -14,7 +14,8 @@ and `pipekit_ops.testing` from all of them.
   with `stable_json` and `sha256_hex`, and the stores that `Cache` keeps its
   entries in.
 - `pipekit_ops.operators`: the ready-made operators. Blocks, dict and iterable
-  plumbing, `Fanout`, control flow, flow limits, `Cache` and quality control.
+  plumbing, `Fanout`, control flow, flow limits, schedules, `Cache` and quality
+  control.
 - `pipekit_ops.execution`: `Map` and its presets (`ThreadMap`, `ProcessMap`,
   `AsyncMap`, `BatchedMap`), `Prefetch` and `Fold`.
 - `pipekit_ops.observe`: the observers (`Tap`, `Snapshot`, `Profile`, …) and
@@ -104,6 +105,8 @@ from pipekit_ops.observe import (
     jit_report,
 )
 from pipekit_ops.operators import (
+    AllOf,
+    AnyOf,
     AssertCallable,
     AssertDType,
     AssertHasAttribute,
@@ -119,6 +122,9 @@ from pipekit_ops.operators import (
     Count,
     CountBy,
     Dissoc,
+    EveryInterval,
+    EveryN,
+    EveryWallSeconds,
     Fanout,
     Filter,
     Get,
@@ -148,6 +154,7 @@ from pipekit_ops.operators import (
     Until,
     UpdateIn,
     ValMap,
+    When,
     Zip,
 )
 from pipekit_ops.saving import (
@@ -168,6 +175,8 @@ from pipekit_ops.saving import (
 
 
 __all__ = [
+    "AllOf",
+    "AnyOf",
     "AssertCallable",
     "AssertDType",
     "AssertHasAttribute",
@@ -192,6 +201,9 @@ __all__ = [
     "CountBy",
     "DirectoryStore",
     "Dissoc",
+    "EveryInterval",
+    "EveryN",
+    "EveryWallSeconds",
     "Failed",
     "Fanout",
     "Filter",
@@ -251,6 +263,7 @@ __all__ = [
     "Until",
     "UpdateIn",
     "ValMap",
+    "When",
     "Zip",
     "allowed",
     "backend_name",
