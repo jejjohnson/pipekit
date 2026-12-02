@@ -744,9 +744,9 @@ def test_finished_resume_does_not_construct_iterator(tmp_path):
     assert isinstance(trained, EquinoxModelOp)
 
 
-def test_batch_source_streaming_get_state_is_none():
-    """BatchSource over an IterableDataset (no random access) has no
-    iterator state — get_state() returns None; set_state(None) no-ops."""
+def test_batch_source_streaming_state_counts_batches():
+    """BatchSource over an IterableDataset (no random access) saves the number
+    of batches read; set_state(None) leaves it unchanged."""
     from pipekit_train.backends.equinox._batches import _BatchSource
 
     streaming_ds = IterableDataset(
@@ -754,11 +754,83 @@ def test_batch_source_streaming_get_state_is_none():
         content_hash="streaming-smoke",
     )
     src = _BatchSource(streaming_ds, batch_size=2, seed=0)
-    assert src.get_state() is None
+    assert src.get_state() == {"batches": 0}
     src.set_state(None)  # no-op
     # And it still produces batches.
     x, _y = src.next_batch()
     assert x.shape == (2, 1)
+    assert src.get_state() == {"batches": 1}
+
+
+class _Positioned:
+    """An iterator over samples that saves and restores its own position."""
+
+    def __init__(self, pairs: list[Any], log: list[str]) -> None:
+        self.pairs = pairs
+        self.i = 0
+        self.log = log
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i >= len(self.pairs):
+            raise StopIteration
+        self.i += 1
+        return self.pairs[self.i - 1]
+
+    def get_state(self) -> dict[str, int]:
+        return {"i": self.i}
+
+    def set_state(self, state: dict[str, int]) -> None:
+        self.log.append(f"restore {state['i']}")
+        self.i = state["i"]
+
+
+class _PositionedStream(IterableDataset):
+    """A stream whose iterator has get_state and set_state."""
+
+    def __init__(self, pairs: list[Any]) -> None:
+        super().__init__(source=pairs, content_hash="positioned")
+        self.log: list[str] = []
+
+    def __iter__(self):
+        return _Positioned(list(self.source), self.log)
+
+
+@pytest.mark.parametrize("kind", ["skipped", "restored"])
+def test_a_streaming_run_resumes_to_the_uninterrupted_weights(tmp_path, kind):
+    """10 steps at once, or 5, a checkpoint, and 5 more: the same weights."""
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(50, 1)).astype(np.float32)
+    pairs = list(zip(xs, 2.0 * xs + 1.0, strict=True))
+
+    def run(max_steps: int, directory: Any) -> Any:
+        dataset = (
+            _PositionedStream(pairs)
+            if kind == "restored"
+            else IterableDataset(source=pairs, content_hash="stream-50")
+        )
+        trained, _ = TrainingLoop(
+            model_op=EquinoxModelOp(_toy_mlp(jax.random.key(0))),
+            dataset=dataset,
+            loss=MSE(),
+            optimizer_config={"name": "adam", "learning_rate": 1e-2},
+            max_steps=max_steps,
+            batch_size=8,  # 6 batches a pass: steps 7 to 10 are on the second
+            backend="equinox",
+            checkpoint_dir=directory,
+            eval_every_n_steps=5,
+        ).run()
+        return jax.tree.leaves(eqx.filter(trained.module, eqx.is_array)), dataset
+
+    uninterrupted, _ = run(10, None)
+    run(5, str(tmp_path))
+    resumed, dataset = run(10, str(tmp_path))
+    for a, b in zip(uninterrupted, resumed, strict=True):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+    if kind == "restored":
+        assert dataset.log == ["restore 40"]
 
 
 def test_batch_source_grain_get_state_is_dict():

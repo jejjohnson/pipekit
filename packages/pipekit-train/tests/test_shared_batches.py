@@ -74,16 +74,89 @@ def test_equinox_wrapper_reads_the_shared_batches() -> None:
         np.testing.assert_array_equal(np.asarray(y_jax), y_shared)
 
 
-def test_streaming_dataset_has_no_state_and_restarts() -> None:
+def test_streaming_dataset_counts_its_batches_and_restarts() -> None:
     pairs = [(np.full(2, i, np.float32), np.full(1, i, np.float32)) for i in range(5)]
     source = BatchSource(IterableDataset(source=pairs, content_hash="s5"), 2, 0)
     assert source.kind == "streaming"
     assert not is_indexable(IterableDataset(source=pairs, content_hash="s5"))
-    assert source.get_state() is None
+    assert source.get_state() == {"batches": 0}
     source.set_state(None)
     ys = [source.next_batch()[1][:, 0].tolist() for _ in range(3)]
     # five samples give two full batches, then the dataset restarts
     assert ys == [[0.0, 1.0], [2.0, 3.0], [0.0, 1.0]]
+    assert source.get_state() == {"batches": 3}
+
+
+class _Positioned:
+    """An iterator over samples that saves and restores its own position."""
+
+    def __init__(self, n: int, log: list[tuple[str, int]]) -> None:
+        self.n = n
+        self.i = 0
+        self.log = log
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i >= self.n:
+            raise StopIteration
+        self.log.append(("read", self.i))
+        self.i += 1
+        return np.full(2, self.i - 1, np.float32), np.full(1, self.i - 1, np.float32)
+
+    def get_state(self) -> dict[str, int]:
+        return {"i": self.i}
+
+    def set_state(self, state: dict[str, int]) -> None:
+        self.log.append(("restore", state["i"]))
+        self.i = state["i"]
+
+
+class _PositionedStream(TrainingDataset):
+    forbid_in_yaml = True
+    __config_mixin_auto__ = False
+
+    def __init__(self, n: int) -> None:
+        super().__init__()
+        self.n = n
+        self.log: list[tuple[str, int]] = []
+
+    def __iter__(self):
+        return _Positioned(self.n, self.log)
+
+    def content_hash(self) -> str:
+        return f"positioned-{self.n}"
+
+
+@pytest.mark.parametrize("kind", ["skipped", "restored"])
+def test_a_restored_stream_reads_the_batches_of_an_uninterrupted_one(kind) -> None:
+    def dataset():
+        if kind == "restored":
+            return _PositionedStream(7)
+        pairs = [
+            (np.full(2, i, np.float32), np.full(1, i, np.float32)) for i in range(7)
+        ]
+        return IterableDataset(source=pairs, content_hash="s7")
+
+    uninterrupted = BatchSource(dataset(), 2, 0)
+    ys = [uninterrupted.next_batch()[1][:, 0].tolist() for _ in range(8)]
+
+    first = BatchSource(dataset(), 2, 0)
+    for _ in range(5):
+        first.next_batch()
+    state = first.get_state()
+    assert state["batches"] == 5
+    assert ("iterator" in state) == (kind == "restored")
+
+    again = dataset()
+    resumed = BatchSource(again, 2, 0)
+    resumed.set_state(state)
+    assert [resumed.next_batch()[1][:, 0].tolist() for _ in range(3)] == ys[5:]
+    if kind == "restored":
+        # restored at sample 4 of the second pass: nothing before it is re-read
+        assert again.log[0] == ("restore", 4)
+        assert again.log[1:3] == [("read", 4), ("read", 5)]
 
 
 def test_a_streaming_dataset_smaller_than_a_batch_raises() -> None:
