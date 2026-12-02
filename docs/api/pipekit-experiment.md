@@ -25,6 +25,10 @@ Master plan reference: Report 12.
 
 ::: pipekit_experiment.writers
 
+## Provenance
+
+::: pipekit_experiment.provenance
+
 ## Steps
 
 ::: pipekit_experiment.steps
