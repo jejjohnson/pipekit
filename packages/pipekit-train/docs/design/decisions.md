@@ -595,7 +595,7 @@ doesn't shard evaluation yet; this makes that possible.
 
 **Decision:** (A).
 
-**Consequences:** The backends read only `loop.data`. `TrainingArtifact.dataset_hash` becomes `loop.data.content_hash()`, covering every split, every transform and the batch sizes, so the hashes of saved artifacts change once. The shuffle seed stays on the loop. The NumPyro and BlackJAX backends read the whole split through `DataModule.full_batch`, which serves NUTS, `HMCECS` (whose subsampling happens inside the model) and SMC; minibatch SVI and SG-MCMC, when built, read `train_loader` (owner, 2 Dec 2026).
+**Consequences:** The backends read only `loop.data`. `TrainingArtifact.dataset_hash` becomes `loop.data.content_hash()`, covering every split, every transform and the batch sizes, so the hashes of saved artifacts change once. The shuffle seed stays on the loop. The NumPyro and BlackJAX backends read the data module in the way each algorithm needs: the full-batch algorithms (NUTS and the other BlackJAX MCMC kernels, `HMCECS`, whose subsampling happens inside the model, SMC and Pathfinder) read the whole split through `DataModule.full_batch`, and the minibatch ones (minibatch SVI, SG-MCMC, minibatch Gaussian VI and SVGD), when built, read `train_loader` (owner, 2 Dec 2026).
 
 ---
 
