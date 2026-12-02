@@ -548,6 +548,73 @@ doesn't shard evaluation yet; this makes that possible.
 
 ---
 
+## D22: The data contracts are Protocols, and `TrainingDataset` stays the base class
+
+**Status:** proposed
+
+**Context:** D2 made a dataset an `Operator`, and every built-in dataset subclasses `TrainingDataset`. Nothing defines what reads a dataset: the backends batch it through a private `BatchSource`, two private evaluation readers and duck-typed methods (`build_batch_iter`, `__len__`, `__getitem__`). geotoolz implements datasets for pipekit-train and needs a declared contract to implement. The rest of the stack already plugs in through runtime-checkable Protocols (`pipekit_cycle.protocols`, `pipekit_experiment.protocols`). See [`data_contracts.md`](data_contracts.md).
+
+**Options:**
+- (A) Runtime-checkable Protocols `Dataset`, `IndexableDataset`, `DataLoader` and `DataModule` in `pipekit_train.data`, with `TrainingDataset` kept as the base class that implements `Dataset`.
+- (B) Base classes only: `TrainingDataset`, plus new `DataLoader` and `DataModule` bases. Costs: a library must inherit to be accepted, and the optional capabilities (random access, a reader of its own) stay duck-typed.
+
+**Decision:** (A).
+
+**Consequences:** `TrainingLoop` and `ValidationStep` check the `Dataset` Protocol instead of the base class. Every built-in dataset keeps its `Operator` semantics, its config and its hash.
+
+---
+
+## D23: One loader factory, configured by a `LoaderSpec`, yielding NumPy batches
+
+**Status:** proposed
+
+**Context:** Training batches go through `BatchSource`, validation batches through `_eval_pass` (Equinox) and `_validation_batches` (Keras). A dataset's own reader is reached through `build_batch_iter(batch_size, seed)`, which carries no shard, no mode and no transforms, so geopatcher's block reader finds its shard from JAX and batches B samples per host while the Grain path batches B / P (§5 of [`data_contracts.md`](data_contracts.md), F3). Measured on Grain 0.2.16: the Grain chain resumes exactly with seeded transforms and with worker processes, and a batch read one row at a time takes 73 ms where one fancy index takes 0.86 ms.
+
+**Options:**
+- (A) `make_loader(dataset, spec)`, where `LoaderSpec` holds the global batch, the seed, the mode (train or eval), the process shard, the transforms and the worker count. It tries the dataset's own `loader(spec)`, which must honour the whole spec or return `None`, then `GrainLoader` for an `IndexableDataset`, then `StreamLoader`. Every loader yields NumPy pytrees and has a JSON-safe `get_state`.
+- (B) Keep `build_batch_iter` and add arguments as needs arise, with the evaluation readers left in the backends. Costs: each new argument breaks every implementer again, and the three readers drift.
+
+**Decision:** (A). `build_batch_iter` and `BatchSource` are removed without a deprecation window.
+
+**Consequences:**
+- All Grain code lives in `pipekit_train.data`, imported lazily, and a `[grain]` extra installs it without JAX.
+- Each backend keeps only the conversion of NumPy batches to its own arrays and their placement.
+- A stream resumes at its next batch by reading and discarding the batches already trained on.
+
+---
+
+## D24: A `DataModule` holds the splits, batch sizes and transforms; `TrainingLoop` takes it as `data=`
+
+**Status:** proposed
+
+**Context:** `TrainingLoop` holds `dataset`, `val_dataset` and `batch_size`, so the validation set cannot have its own batch size, preprocessing has no place, and `TrainingArtifact.dataset_hash` covers the training dataset only. vardax, kernellib and geonnax moved their notebooks onto `TrainingLoop(dataset=…)` on 1 and 2 Dec 2026.
+
+**Options:**
+- (A) A `DataModule` Protocol with `train`, `val`, `test`, `prepare`, `train_loader`, `eval_loader` and `content_hash`, and a default `SplitDataModule`. `TrainingLoop(data=…)`, with `dataset=`, `val_dataset=` and `batch_size=` kept as a shorthand that builds a `SplitDataModule`; giving both raises.
+- (B) The same module, with the shorthand removed. Costs: the simplest run gets longer and every downstream call site changes for no gain.
+
+**Decision:** (A).
+
+**Consequences:** The backends read only `loop.data`. `TrainingArtifact.dataset_hash` becomes `loop.data.content_hash()`, covering every split, every transform and the batch sizes, so the hashes of saved artifacts change once. The shuffle seed stays on the loop.
+
+---
+
+## D25: Per-sample transforms are pipekit operators, and random ones run only in training
+
+**Status:** proposed
+
+**Context:** Normalisation and augmentation of samples have no place in pipekit-train today, so they are baked into datasets, outside the content hash. geoops augmentations take a one-off draw when called as `op(x, seed=k)`. Grain's `random_map` hands each sample a generator derived from the seed, the epoch and the index, reproducible across runs and after a resume (measured on Grain 0.2.16).
+
+**Options:**
+- (A) `MapSample(op, on="input" | "target" | "both", random=False)` around any `pipekit_ops.Operator`. A random one runs in train mode only and is called with a per-sample seed drawn from Grain's generator; with `on="both"` the input and the target get the same seed.
+- (B) Backend-native transforms (Grain `MapTransform`, Keras preprocessing layers). Costs: the data is tied to one backend, and the transform's configuration cannot be hashed.
+
+**Decision:** (A).
+
+**Consequences:** geoops operators are transforms as they stand. A transform's config is part of the data module's hash. A dataset's own reader must apply the spec's transforms or decline.
+
+---
+
 ## Resolved Questions
 
 | Question                            | Resolution                                         |

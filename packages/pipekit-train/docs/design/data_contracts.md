@@ -1,0 +1,500 @@
+---
+status: proposed
+version: 0.1.0
+---
+
+# Design: the data contracts (`Dataset`, `DataLoader`, `DataModule`)
+
+pipekit-train has one data contract today, the `TrainingDataset` base class, and every backend reads it in its own way. This page proposes three contracts in `pipekit_train.data`, which each backend reads in the same way. A `Dataset` yields `(input, target)` samples and hashes its contents. A `DataLoader` turns a dataset into batches and can save and restore its position. A `DataModule` holds the datasets of the train, validation and test splits with their batch sizes and per-sample transforms, and builds their loaders. The Grain chain moves behind the loader contract, and the Equinox and Keras backends read their training and validation batches only through a `DataModule`. Libraries such as geotoolz then implement the contracts without importing a backend.
+
+The decisions are D22 to D25 in [`decisions.md`](decisions.md), and the build plan is §10. The Grain facts the design relies on were measured on Grain 0.2.16 with NumPy on CPU, with the two scripts listed in §5. Every name marked `proposed` below is new; the names marked `today` were checked on `main` at pipekit-train 0.3.3.
+
+## 1. Motivation
+
+`TrainingDataset` (D2) settled what a dataset is: an `Operator` that yields `(input, target)` pairs, has a `content_hash()` and derives its splits with `with_split()`. Nothing settled what reads it. Three readers grew up instead, each private to a backend or to the loop:
+
+- The training batches go through `BatchSource` in `backends/_batches.py`. It picks one of three paths by duck typing: a `build_batch_iter(batch_size, seed)` method on the dataset, a Grain chain when the dataset has `__len__` and `__getitem__`, and plain iteration otherwise.
+- The validation batches of the Equinox backend go through `_eval_pass` in `backends/equinox/_evaluation.py`, which iterates the dataset sample by sample and stacks with `jnp.stack`. The Keras backend has its own `_validation_batches` in `backends/keras/_run.py`, and `ValidationStep` iterates the dataset one sample at a time.
+- The NumPyro and BlackJAX backends materialise the dataset with `_bayes.materialize`.
+
+The gaps this leaves are concrete. `build_batch_iter` is the only way for a dataset to bring its own reader, and it receives a batch size and a seed but no process shard and no mode, so geopatcher's `XarrayWindowDataset` finds the shard itself, from JAX, and batches differently from the Grain path on several hosts (§5, F3). A streaming dataset has no saved position, so a resumed run starts reading it again from the first sample (F2). The batch size is a field of `TrainingLoop`, so the validation set cannot have its own batch size. Per-sample preprocessing and augmentation have no place at all. A geoops normaliser or a `RandomFlip` has to be baked into the dataset, where its seed and its configuration stay out of the content hash. Finally, `TrainingArtifact.dataset_hash` covers only the training dataset.
+
+The owner asked on 2 Dec 2026 for proper contracts for the dataset, the data loader and the data module, used by the Grain, Equinox and Keras integrations. The same day, the owner decided that `CatalogDataset` ([#186](https://github.com/jejjohnson/pipekit/issues/186)) belongs in geotoolz, not here. That makes the contracts the seam: pipekit-train owns the contracts and the generic loaders, and geotoolz owns the geospatial datasets that implement them.
+
+## 2. User stories
+
+- **The emulator builder.** A researcher with simulated fields in memory wants shuffled minibatches for training, ordered batches for validation, and the same batches after a restart, without writing a loader.
+- **The geotoolz user.** Someone training a cloud mask on windows of a Zarr store wants to normalise each window with a geoops `StandardScaler`, augment it with a geoops `RandomFlip` applied to the image and to the mask alike, and find both operators, with their seeds, in the run's content hash.
+- **The library author.** The geopatcher maintainer wants `XarrayWindowDataset` to bring its own block reader through a declared contract. The reader should be told which shard to read and how large the batch is, rather than guessing from JAX.
+- **The backend author.** Whoever writes the next backend wants to call one function for training batches and one for validation batches, both NumPy pytrees, and to save one JSON state, without copying the Grain chain.
+- **The preempted job.** A long run on a stream of files is killed. Restarting it from its checkpoint must continue at the next batch of the stream and not at the first.
+
+## 3. Background maths
+
+**Samples and splits.** A dataset of split s is a finite or unbounded sequence of samples, each an input and a target:
+
+```math
+\mathcal{D}_ s = \{(\mathbf{x}_ n, \mathbf{y}_ n)\}_ {n=1}^{N_ s}
+```
+
+The split s is one of train, val and test. Each of $\mathbf{x}_ n$ and $\mathbf{y}_ n$ is an array or a pytree of arrays, and N_s is unknown for a stream.
+
+**Training batches.** With global batch size B, seed σ and epoch e, the training loader draws a permutation $\pi_ {\sigma, e}$ of the N_train indices and cuts it into batches of B, dropping the remainder, so that a compiled step sees one shape:
+
+```math
+\mathcal{B}_ {e, j} = \{\pi_ {\sigma, e}(jB + i)\}_ {i=0}^{B-1}
+```
+
+Batch j of epoch e runs over j = 0, 1, … up to $\lfloor N_ {\text{train}} / B \rfloor - 1$.
+
+On P processes, process p reads only the indices congruent to p modulo P and batches B/P of them, so the local batches assemble into a global batch of B. B must be divisible by P.
+
+**Per-sample randomness.** A random transform T, such as a flip, gets its own seed for each sample. The seed is derived from the loader's seed, the epoch and the sample's index, so a sample is augmented differently in each epoch, the same way in two runs, and the same way after a resume:
+
+```math
+k_ {e, n} = h(\sigma, e, n)
+```
+
+```math
+\tilde{\mathbf{x}}_ n = T(\mathbf{x}_ n; k_ {e, n})
+```
+
+Here h is a seed-derivation function; Grain's `random_map` provides one (§5, M2). A transform marked as applying to both leaves uses the same $k_ {e, n}$ on the input and on the target, so a flip of an image is the same flip of its mask.
+
+**Validation batches.** The evaluation loader reads the split once, in order, with batches of size B_eval and a shorter last batch. The metric of the split is the per-sample mean, each batch weighted by its size $n_ b$:
+
+```math
+m_ {\text{val}} = \frac{\sum_ b n_ b m_ b}{\sum_ b n_ b}
+```
+
+That is the weighting `_evaluate` already applies (#122) and that the Keras backend gets from Keras's loss tracker (keras_adapter.md §3).
+
+## 4. Background numerics: the Grain surface used
+
+| Piece | Grain 0.2.16 name | Used for |
+|---|---|---|
+| Random-access source | `MapDataset.source(ds)`, any object with `__len__` and `__getitem__` | an `IndexableDataset` is a Grain source as it stands |
+| Shuffle and epochs | `MapDataset.shuffle(seed)`, `.repeat(num_epochs=None, reseed_each_epoch=True)` | the permutation $\pi_ {\sigma, e}$ |
+| Process shard | `MapDataset[p::P]` (slicing) | the shard of process p |
+| Deterministic transform | `MapDataset.map(fn)` | `MapSample(op)` |
+| Random transform | `MapDataset.random_map(fn, seed=)`, where `fn(sample, rng: np.random.Generator)` | `MapSample(op, random=True)`, with k drawn from `rng` |
+| Batching | `.batch(batch_size, drop_remainder=…)`, stacking each leaf of a pytree | training (drop) and evaluation (ragged last) |
+| Iteration and position | `.to_iter_dataset()`, `iter(...)`, `DatasetIterator.get_state()` and `.set_state()` | `DataLoader.get_state` and `set_state` |
+| Worker processes | `IterDataset.mp_prefetch(grain.MultiprocessingOptions(num_workers=…))` | `LoaderSpec.workers` |
+
+The training chain today is `MapDataset.source → shuffle → repeat → batch → to_iter_dataset`, in `backends/_batches.py`. The design keeps it and adds the shard, the transforms and the workers to it in one place.
+
+## 5. What was measured and what was read
+
+Two scripts, run with Grain 0.2.16 and NumPy in the repo's `.venv` on CPU, on a shared VM with a load average near 7. They used toy arrays of 4 to 100,000 rows.
+
+| Check | Result |
+|---|---|
+| M1. Train chain with a seeded `random_map`, 7 batches read, state saved, 5 more read; a fresh chain restored from the state reads 5 | largest difference 0.0; the state is `{'next_index': 7}`, plain JSON |
+| M2. `random_map` after `repeat(2)` on 4 rows: row 0 in epoch 1 against epoch 2, and a rebuilt chain | the two epochs differ; the rebuilt chain gives the same draw |
+| M3. Evaluation batches of 70 rows with `batch(32, drop_remainder=False)` | sizes 32, 32 and 6; the last batch equals the hand-stacked rows 64 to 69 |
+| M4. Samples whose input is a dict `{"x", "q"}` | batched leaf by leaf: `x` (4, 3), `q` (4, 1) |
+| M5. One 4,096-row batch of a 100,000 × 64 float32 array, median of 7 | Grain reading row by row 73.2 ms; one fancy index 0.86 ms |
+| M6. The chain of M1 with `mp_prefetch` on 2 worker processes, saved and restored | largest difference 0.0 |
+
+M5 is why an in-memory dataset keeps a loader of its own (today `ArrayDataset.build_batch_iter`), and why the contract has to let a dataset supply one. On JAX arrays the gap was larger still: reading row by row took 20 s per 4,096-row batch before `ArrayDataset` (pipekit#361).
+
+The scripts are `grain_spike.py` and `grain_rows.py`. They are not in the repo; the tests of §10 assert the same facts.
+
+Five findings come from reading the code on `main`, not from running it:
+
+- **F1. Three evaluation readers.** The Equinox backend's `_eval_pass`, the Keras backend's `_validation_batches` and `ValidationStep` each batch the validation set themselves. The first two batch at `loop.batch_size`; `ValidationStep` does not batch.
+- **F2. Streams do not resume.** `BatchSource.get_state()` returns `None` for a streaming dataset, so after a restart the loop reads the stream again from its first sample.
+- **F3. Two batch-size meanings on several hosts.** Under a `ShardingSpec`, `BatchSource` gives each of P processes B/P samples, so that the global batch is B. `XarrayWindowDataset.build_batch_iter` takes its shard from `jax.process_index()` and `jax.process_count()`, even when the loop has no `ShardingSpec`, and batches B samples on every host, so its global batch is B × P.
+- **F4. The hook carries too little.** `build_batch_iter(batch_size, seed)` has no shard, no mode and no transforms, which is why F3 happens and why a custom reader cannot serve validation.
+- **F5. The hash misses part of the data.** `TrainingArtifact.dataset_hash` is `loop.dataset.content_hash()`. The validation set and any preprocessing outside the dataset are not part of it.
+
+## 6. What it builds on
+
+| Need | Upstream name | State on `main` |
+|---|---|---|
+| A dataset as an operator, with config, hash and splits | `TrainingDataset`, `Split`, `hash_config` (`pipekit_train.data`) | today |
+| Datasets of every kind | `ArrayDataset`, `IterableDataset`, `SimulationDataset`, `CachedDataset` (`pipekit_train.data`) | today; all subclass `TrainingDataset` |
+| A dataset over Zarr windows with a block reader | `XarrayWindowDataset` (`geopatcher.integrations.train`, geotoolz) | today, through `build_batch_iter` |
+| A dataset over a catalog query | `CatalogDataset` | not built; [#186](https://github.com/jejjohnson/pipekit/issues/186), to move to geotoolz |
+| The Grain training chain and its state | `BatchSource`, `_jsonify_grain_state` (`pipekit_train.backends._batches`) | today, but private to the backends |
+| Device placement of a batch | `_BatchSource`, `_place_batch`, `ShardingSpec` (`pipekit_train.backends.equinox`) | today |
+| Padding of the last evaluation batch | `_pad_batch` and `TrainTask.eval_fn` (D16) | today |
+| The Keras read-ahead buffer | `Feed` (`pipekit_train.backends.keras._checkpoint`) | today; reads a `BatchSource` |
+| Operators as transforms | `pipekit_ops.Operator`, `Sequential` | today |
+| Seeded augmentations | `geoops.augment` (`RandomFlip`, `GaussianNoise`, …), called as `op(x, seed=k)` | today (geotoolz-ops 0.20.1) |
+| Deterministic preprocessing | `geoops.normalize` (`StandardScaler`, `MinMaxScaler`, …) | today (geotoolz-ops 0.20.1) |
+
+The gaps, each with its owner:
+
+- **The three contracts, `LoaderSpec`, `make_loader` and the generic loaders.** Owner: pipekit-train, in `pipekit_train.data` (steps 1 and 2).
+- **`SplitDataModule` and `TrainingLoop(data=…)`.** Owner: pipekit-train (step 3).
+- **The two backends on the contracts.** Owner: pipekit-train (steps 4 and 5).
+- **`XarrayWindowDataset.loader(spec)`**, in place of `build_batch_iter`, with the shard and the local batch taken from the spec (F3). Owner: geotoolz, geotoolz-patcher (step 7).
+- **`CatalogDataset`** as an `IndexableDataset` in geotoolz, by the owner's decision of 2 Dec 2026. #186 moves to geotoolz, and `datasets.md` points there. Owner: geotoolz (step 7).
+
+What stays local to each backend: turning NumPy batches into its own arrays and placing them on devices (Equinox), the read-ahead `Feed` (Keras), and padding the last evaluation batch for a task with an `eval_fn` (Equinox, D16).
+
+## 7. Decisions
+
+Four choices had real alternatives. Each is a record in [`decisions.md`](decisions.md); this is the summary.
+
+- **D22: the contracts are Protocols, and `TrainingDataset` stays the base class.** The alternative is to keep only the base class and add `DataLoader` and `DataModule` base classes beside it. A Protocol lets a library describe and test its dataset without inheriting, and lets `TrainingLoop` accept any object that has the methods. `TrainingDataset` keeps its `Operator` semantics (D2) and remains the way every built-in dataset, and geotoolz's datasets, implement the contract.
+- **D23: one loader factory, configured by a `LoaderSpec`, that yields NumPy batches.** Training and evaluation are two modes of one loader, not two readers (F1). A dataset brings its own reader through `loader(spec)`, which receives the whole spec, the shard and the transforms included, and must honour every field or return `None` (F3, F4). The alternative was to keep `build_batch_iter` and add arguments to it one at a time. All Grain code lives in the loader, so `pipekit_train.data` can be used without JAX, and a new `[grain]` extra lets geotoolz depend on it without the Equinox stack.
+- **D24: a `DataModule` holds the splits, the batch sizes and the transforms, and `TrainingLoop` takes it as `data=`.** The `dataset=`, `val_dataset=` and `batch_size=` arguments stay as a shorthand that builds a `SplitDataModule`, so the vardax, kernellib and geonnax notebooks moved on 1 and 2 Dec keep working. The alternative, a data module only and no shorthand, makes the simplest run longer for no gain. `TrainingArtifact.dataset_hash` becomes the module's hash, which covers every split and every transform (F5); the hashes of saved artifacts change once, as they did for D17.
+- **D25: per-sample transforms are pipekit operators, and random ones run only in training.** A transform is a `pipekit_ops.Operator` wrapped in `MapSample(op, on=…, random=…)`. A random one is called as `op(value, seed=k)` with k derived per sample as in §3, which is exactly how `geoops.augment` operators take a one-off draw. The alternative was callables of the backend's own kind (a Grain `MapTransform`, a Keras preprocessing layer). Those would tie the data to one backend, and their configuration could not go into the content hash.
+
+## 8. API proposal
+
+### 8.1 `Dataset` and `IndexableDataset` (D22)
+
+```python
+# Shapes: N_s samples in split s; each sample is (x, y), pytrees of arrays
+
+# today (pipekit-train)
+Split = Literal["train", "val", "test"]
+# proposed (D22)
+Sample = tuple[Any, Any]
+
+
+# proposed (D22)
+@runtime_checkable
+class Dataset(Protocol):
+    seed: int
+    split: Split
+
+    # 𝒟_s = {(xₙ, yₙ)}, in order; may be unbounded
+    def __iter__(self) -> Iterator[Sample]: ...
+
+    # sha256 over everything that decides the samples, not their order
+    def content_hash(self) -> str: ...
+
+    # the same source restricted to another split, with no overlap
+    def with_split(self, split: Split) -> Dataset: ...
+
+    def get_config(self) -> dict[str, Any]: ...
+
+
+# proposed (D22)
+@runtime_checkable
+class IndexableDataset(Dataset, Protocol):
+    # N_s
+    def __len__(self) -> int: ...
+
+    # (xₙ, yₙ); also makes the dataset a Grain random-access source
+    def __getitem__(self, index: int) -> Sample: ...
+```
+
+`TrainingDataset` implements `Dataset` and is unchanged; `ArrayDataset`, `SimulationDataset` and `CachedDataset` are `IndexableDataset`s. `TrainingLoop` and `ValidationStep` check `isinstance(dataset, Dataset)` in place of `isinstance(dataset, TrainingDataset)`.
+
+### 8.2 `LoaderSpec`, `Shard` and `DataLoader` (D23)
+
+```python
+# Shapes: B global batch size; P processes; B_P = B / P local batch size
+
+# proposed (D23)
+@dataclass(frozen=True)
+class Shard:
+    index: int = 0
+    count: int = 1
+
+
+# proposed (D23)
+@dataclass(frozen=True)
+class LoaderSpec:
+    # B, the global batch
+    batch_size: int
+    # σ, the shuffle and transform seed
+    seed: int = 0
+    # "train": shuffled, repeated, remainder dropped; "eval": one ordered pass
+    mode: Literal["train", "eval"] = "train"
+    shard: Shard = Shard()
+    transforms: tuple[MapSample, ...] = ()
+    # Grain worker processes; 0 reads in the calling process
+    workers: int = 0
+
+
+# proposed (D23)
+@runtime_checkable
+class DataLoader(Protocol):
+    spec: LoaderSpec
+    # ⌈N_s / B⌉ in eval mode when N_s is known; None in train mode
+    num_batches: int | None
+
+    # (X, Y) with leaves (B_P, ...); in eval mode the last batch may be shorter
+    def __iter__(self) -> Iterator[Sample]: ...
+
+    # JSON-safe position, saved with each checkpoint
+    def get_state(self) -> dict[str, Any]: ...
+
+    def set_state(self, state: dict[str, Any]) -> None: ...
+```
+
+A batch is a pair of NumPy pytrees on the host. The loader does not know about devices.
+
+### 8.3 `make_loader` and the generic loaders (D23)
+
+```python
+# proposed (D23)
+def make_loader(dataset: Dataset, spec: LoaderSpec) -> DataLoader:
+    # a dataset's own reader first; it honours the whole spec or declines
+    own = getattr(dataset, "loader", None)
+    custom = own(spec) if own is not None else None
+    if custom is not None:
+        return custom
+    if isinstance(dataset, IndexableDataset):
+        return GrainLoader(dataset, spec)
+    return StreamLoader(dataset, spec)
+```
+
+`GrainLoader` holds every Grain call in the package, imported lazily. Its train mode is the chain of today with the shard, the transforms and the workers added:
+
+```python
+# Shapes: N samples; B global batch; P processes; B_P = B / P
+
+# proposed (D23), inside GrainLoader
+# today (grain)
+# (x, y) of index n
+chain = grain.MapDataset.source(dataset)
+# today (grain)
+# indices n ≡ p (mod P)
+chain = chain[spec.shard.index :: spec.shard.count]
+# today (grain)
+# π_σ,e, every epoch reshuffled
+chain = chain.shuffle(seed=spec.seed).repeat(num_epochs=None)
+for transform in spec.transforms:
+    # proposed (D25): chain.map, or chain.random_map(…, seed=σ) when random
+    # x̃ₙ = T(xₙ; k_e,n), with k drawn from Grain's per-sample generator
+    chain = transform.apply_to(chain, seed=spec.seed)
+# proposed (D23): B_P = B / P
+batch_rows = local_batch_size(spec)
+# today (grain)
+# → leaves (B_P, ...), remainder dropped
+chain = chain.batch(batch_rows, drop_remainder=True)
+# proposed (D23): .mp_prefetch(MultiprocessingOptions(num_workers=…)) when workers > 0
+batches = with_workers(chain.to_iter_dataset(), spec.workers)
+# today (grain)
+iterator = iter(batches)
+```
+
+In eval mode the shuffle and the repeat are left out, random transforms are skipped, and the batch keeps its remainder. `StreamLoader` iterates a `Dataset` without random access on one process and stacks samples leaf by leaf. Its state is the number of batches read in the current pass and the pass number; `set_state` reads and discards that many batches, so a deterministic stream resumes where it stopped (F2). `ArrayDataset.loader(spec)` replaces `ArrayDataset.build_batch_iter`: it keeps the one-fancy-index batches of M5, and serves both modes and shards.
+
+`build_batch_iter` and `BatchSource` are removed, without a deprecation window. Their two users are `ArrayDataset` and geopatcher's `XarrayWindowDataset`.
+
+### 8.4 `MapSample`, the per-sample transform (D25)
+
+```python
+# proposed (D25)
+class MapSample(Operator):
+    """Apply an operator to one leaf of each sample, or to both.
+
+    Args:
+        op: A pipekit operator. A random one takes a ``seed=`` keyword.
+        on: ``"input"``, ``"target"`` or ``"both"``.
+        random: True for an augmentation: it runs in train mode only, and
+            each sample gets the seed k = h(σ, e, n); with ``on="both"`` the
+            input and the target get the same k.
+    """
+```
+
+Its `get_config()` records the operator's config, so a transform is part of the data module's hash. The last transform of a chain must return arrays or pytrees of arrays. A `GeoArray` is already one for batching, since it implements `__array__`.
+
+### 8.5 `DataModule` and `SplitDataModule` (D24)
+
+```python
+# proposed (D24)
+@runtime_checkable
+class DataModule(Protocol):
+    train: Dataset
+    val: Dataset | None
+    test: Dataset | None
+
+    # one-off work before any loader is built (download, fill a cache); idempotent
+    def prepare(self) -> None: ...
+
+    def train_loader(self, *, seed: int, shard: Shard = Shard()) -> DataLoader: ...
+
+    # None when the split is absent
+    def eval_loader(
+        self, split: Split = "val", *, shard: Shard = Shard()
+    ) -> DataLoader | None: ...
+
+    # sha256 over each split's content_hash, the transforms and the batch sizes
+    def content_hash(self) -> str: ...
+```
+
+```python
+# proposed (D24)
+class SplitDataModule(Operator):
+    def __init__(
+        self,
+        train: Dataset,
+        val: Dataset | None = None,
+        test: Dataset | None = None,
+        *,
+        batch_size: int = 32,
+        eval_batch_size: int | None = None,
+        transforms: tuple[MapSample, ...] = (),
+        workers: int = 0,
+    ) -> None: ...
+
+    @classmethod
+    def from_splits(cls, dataset: Dataset, **kwargs: Any) -> SplitDataModule:
+        """``train``, ``val`` and ``test`` from ``dataset.with_split``."""
+```
+
+The loaders are built by `make_loader`. `eval_batch_size` defaults to `batch_size`. `SplitDataModule` is an `Operator` that is iterated through its loaders and never called, as `TrainingDataset` is.
+
+### 8.6 `TrainingLoop` and the backends (D24)
+
+`TrainingLoop` gains `data: DataModule | None`. When it is `None`, the loop builds `SplitDataModule(dataset, val_dataset, batch_size=batch_size)`. Passing `data` together with `dataset`, `val_dataset` or `batch_size` raises `ValueError`. `loop.data` is always set, and the backends read only it. `TrainingArtifact.dataset_hash` and `get_config()["dataset_hash"]` become `loop.data.content_hash()`.
+
+The Equinox backend before and after:
+
+```python
+# Today:
+# today (pipekit-train)
+train_iter = _BatchSource(loop.dataset, loop.batch_size, loop.seed, sharding=sharding)
+# today (pipekit-train)
+metrics = _evaluate(model, loop.val_dataset, loop.batch_size, task, eval_key)
+# After:
+# proposed (D23)
+shard = Shard(jax.process_index(), jax.process_count()) if sharding else Shard()
+# proposed (D24)
+loader = loop.data.train_loader(seed=loop.seed, shard=shard)
+# proposed (D23), the conversion and placement that _BatchSource does today
+batch = to_device(next(batches), sharding)
+# proposed (D24)
+metrics = _evaluate(model, loop.data.eval_loader("val"), task, eval_key)
+```
+
+`_evaluate` keeps its size weighting and its padding for an `eval_fn` (D16); `_eval_pass` is removed. The Keras backend passes `loop.data.train_loader(seed=loop.seed)` to its `Feed`. For validation it passes a generator that iterates `loop.data.eval_loader("val")` again at each validation, with `validation_steps=num_batches`; `_validation_batches` is removed. Both backends save `loader.get_state()` with each checkpoint and restore it with `set_state`, as they do with the Grain state today. The NumPyro and BlackJAX backends keep materialising `loop.data.train` and `loop.data.val` (§11, question 3).
+
+## 9. Example API usage
+
+### 9.1 Arrays in memory
+
+```python
+import numpy as np
+import pipekit_train as pt
+
+# Shapes: N = 512 training rows; N_val = 128 validation rows; D_x = 3; D_y = 1
+
+# user
+# (N, D_x), (N, D_y), (N_val, D_x), (N_val, D_y)
+inputs, targets, val_inputs, val_targets = simulate_pairs(seed=0)
+
+# proposed (D24)
+data = pt.SplitDataModule(
+    # today (pipekit-train)
+    pt.ArrayDataset(inputs, targets),
+    # today (pipekit-train)
+    val=pt.ArrayDataset(val_inputs, val_targets, split="val"),
+    batch_size=32,
+    eval_batch_size=128,
+)
+
+# today* (pipekit-train), with data= proposed (D24)
+loop = pt.TrainingLoop(
+    model_op, data=data, loss=pt.MSE(), max_steps=2_000, eval_every_n_steps=200
+)
+# today (pipekit-train)
+trained_model_op, artifact = loop()
+```
+
+The shorthand `pt.TrainingLoop(model_op, dataset=…, val_dataset=…, batch_size=32, …)` builds the same module, except that the validation batch size is 32.
+
+### 9.2 Windows of a Zarr store, with geoops transforms
+
+```python
+import geoops as gz
+import pipekit_train as pt
+import xarray as xr
+from geopatcher.integrations.train import XarrayWindowDataset
+
+# Shapes: N_C = 4 input bands; H = W = 256 pixels; B = 16 windows per batch
+
+# not pinned (xarray)
+scene_store = xr.open_zarr("scenes.zarr", chunks=None)
+# today* (geopatcher), with loader(spec) proposed (step 7)
+windows = XarrayWindowDataset(
+    {"input": scene_store[["b2", "b3", "b4", "b8"]], "target": scene_store[["mask"]]},
+    stencils=window_stencils,
+    store_version=scene_store.attrs["version"],
+)
+
+# proposed (D25)
+transforms = (
+    # today* (geoops)
+    # x̃ = (x − μ_c) / s_c per band c
+    pt.MapSample(gz.normalize.StandardScaler(mean=band_mean, std=band_std), on="input"),
+    # today (geoops)
+    # the same flip of image and mask: one k_e,n for both leaves
+    pt.MapSample(gz.augment.RandomFlip(p_horizontal=0.5, p_vertical=0.5), on="both", random=True),
+)
+
+# proposed (D24)
+data = pt.SplitDataModule.from_splits(windows, batch_size=16, transforms=transforms, workers=4)
+```
+
+The data module's hash covers the store version, the stencils, the scaler's statistics and the flip's probabilities, and the flips are the same in every run with the same seed. The window dataset's block reader receives the transforms in its spec and applies them in its own Grain chain.
+
+### 9.3 A dataset that brings its own reader
+
+```python
+# Shapes: N rows; B global batch; P processes
+
+# user
+class ShardedFiles(pt.TrainingDataset):
+    def loader(self, spec: pt.LoaderSpec) -> pt.DataLoader | None:
+        # proposed (D23): honour the whole spec or decline
+        if spec.transforms:
+            return None
+        # user
+        # files f with f ≡ p (mod P), B / P samples each step
+        return FileBlockLoader(self.files, spec)
+```
+
+Declining is always correct: `make_loader` then falls back to Grain or to the stream reader.
+
+## 10. Plan
+
+Seven steps. Steps 1 to 6 are pipekit-train PRs, stacked in this order, under a new epic in pipekit. Step 7 is in geotoolz and needs the pipekit-train release that contains steps 1 to 5.
+
+1. **feat(train): the data contracts and `LoaderSpec`.** `Dataset`, `IndexableDataset`, `DataLoader`, `Shard`, `LoaderSpec`, `MapSample` and `make_loader` in `pipekit_train.data`. Test: every built-in dataset passes `isinstance(…, Dataset)`, and `make_loader` picks the dataset's own reader, Grain or the stream reader.
+2. **feat(train): `GrainLoader` and `StreamLoader`, and a `[grain]` extra.** Train and eval modes, shards, transforms and workers; the stream reader's position. Test: the facts of §5 (exact resume with transforms and with workers, ragged eval batches, pytree samples), and a stream that resumes at the next batch.
+3. **feat(train): `SplitDataModule` and `TrainingLoop(data=…)`.** The shorthand, the conflict check, and `dataset_hash` from the module. Test: the shorthand and an explicit module train to the same weights, and the hash changes when a transform or the validation set changes.
+4. **refactor(train): the Equinox backend reads the data module.** Training and validation through the loaders; `_BatchSource` shrinks to the device placement, and `_eval_pass` goes. Test: the Equinox tests pass with their expected values unchanged, sharded ones included.
+5. **refactor(train): the Keras backend reads the data module.** `Feed` over the training loader, validation over the evaluation loader; `_validation_batches` goes. Test: the Keras tests pass with their expected values unchanged, resume included.
+6. **docs(train): the data contracts.** `datasets.md`, `api/adapters.md`, the README, the quickstart and one notebook move to `data=`; the `CatalogDataset` section of `datasets.md` points at geotoolz; `ArrayDataset.build_batch_iter` and `BatchSource` are gone from the docs.
+7. **geotoolz: the window dataset on the contracts.** `XarrayWindowDataset.loader(spec)` replaces `build_batch_iter`; the block reader takes its shard and its local batch from the spec, which fixes F3, and applies the spec's transforms. The `[train]` extra depends on `pipekit-train[grain]`. #186 moves to geotoolz as `CatalogDataset`, an `IndexableDataset` whose `preprocess` stays the inference operator.
+
+Downstream users of `TrainingLoop(dataset=…)` (vardax, kernellib, geonnax, plumax, the geostack notebooks) need no change, because the shorthand stays.
+
+## 11. Open questions
+
+1. **`ValidationStep`.** It scores a model operator sample by sample (F1). Moving it onto `eval_loader` would batch it, but its model is called per input today, and #154 asks whether it should exist at all. The proposal leaves it on `Dataset` iteration until #154 is settled.
+2. **The stream reader's resume.** Reading and discarding n batches is exact only for a stream that yields the same samples in the same order on every pass, and it costs a re-read. The alternative is no resume for streams, with a warning when a checkpoint restores one.
+3. **The Bayesian backends.** NumPyro and BlackJAX are full-batch and materialise the dataset (`_bayes.materialize`). They could read one evaluation pass of `train` with B = N instead, which would apply the module's deterministic transforms to them too. The proposal leaves them as they are, since the owner named the Grain, Equinox and Keras integrations.
+4. **Where the seed lives.** The proposal keeps the shuffle seed on `TrainingLoop` (`loop.seed`) and passes it to `train_loader`, so that `HyperSweep` can vary it per trial. Putting it on the data module instead would put it in `dataset_hash`.
+5. **Test split.** `TrainingLoop` never reads `test`. It is in the module so that an evaluation recipe in pipekit-evaluate reads the same split, with the same transforms, as the run that trained the model.
+
+## 12. References
+
+**Grain.**
+
+- Dataset API (`MapDataset`, `IterDataset`, `random_map`, `mp_prefetch`): <https://google-grain.readthedocs.io/en/latest/tutorials/dataset_basic_tutorial.html>
+- `DataLoader` guide, the older API that D8 named: <https://google-grain.readthedocs.io/en/latest/tutorials/data_loader_tutorial.html>
+- Source, for `DatasetIterator.get_state` and `set_state`: <https://github.com/google/grain>
+
+**Prior art for the data-module shape.**
+
+- PyTorch Lightning `LightningDataModule` (`prepare_data`, `setup`, `train_dataloader`, `val_dataloader`): <https://lightning.ai/docs/pytorch/stable/data/datamodule.html>
+
+**pipekit.**
+
+- [`api/datasets.md`](api/datasets.md): the datasets of Layer 0.
+- [`keras_adapter.md`](keras_adapter.md): the shared batch pipeline (§6) and the read-ahead `Feed`.
+- [`decisions.md`](decisions.md): D2 (datasets are operators), D8 (Grain, Orbax, Optax), D10 (per-step), D12 (sharding), D16 (padded evaluation), D17 (areas), and D22 to D25 (this page).
+- geotoolz `packages/geotoolz-patcher/src/geopatcher/integrations/train.py`: `XarrayWindowDataset` and its block reader.
+- geotoolz `packages/geotoolz-ops/src/geoops/augment/_src/operators.py`: the per-call `seed=` convention that `MapSample(random=True)` relies on.
