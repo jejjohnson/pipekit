@@ -40,13 +40,17 @@ class Feed:
     Args:
         source: The training batches.
         step: The number of steps already trained, 0 for a new run.
+        first: A batch already read from ``source`` for step ``step + 1``.
     """
 
-    def __init__(self, source: BatchSource, step: int = 0) -> None:
+    def __init__(self, source: BatchSource, step: int = 0, first: Any = None) -> None:
         self.source = source
         self.trained = step
         self._read = step
         self._held: dict[int, tuple[Any, Any]] = {}
+        if first is not None:
+            self._read = step + 1
+            self._held[self._read] = (first, source.get_state())
 
     def batches(self) -> Iterator[Any]:
         """Yield the batch of each step after the last one trained."""

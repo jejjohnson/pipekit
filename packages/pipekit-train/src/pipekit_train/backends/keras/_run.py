@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any
 from pipekit_ops import Operator
 
 from pipekit_train.backends import _common
-from pipekit_train.backends._batches import BatchSource, eval_batches, is_indexable
+from pipekit_train.backends._batches import (
+    BatchSource,
+    eval_batches,
+    is_batches,
+)
 from pipekit_train.backends.keras import _checkpoint
 from pipekit_train.backends.keras._backend import import_keras
 from pipekit_train.backends.keras._losses import (
@@ -80,9 +84,11 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
         )
     task = _resolve_task(loop)
     _check_model_op(loop.model_op)
-    # A batch from a source of its own: the shapes to build and compile with,
-    # while the training source stays where a checkpoint may put it.
-    first = BatchSource(loop.dataset, loop.batch_size, loop.seed).next_batch()
+    # The first training batch: the shapes to build and compile with. It is read
+    # from the training source, as an iterator of batches may not restart, and
+    # trains the first step unless a checkpoint moves the source.
+    source = BatchSource(loop.dataset, loop.batch_size, loop.seed)
+    first = source.next_batch()
     model, finish = _keras_model(keras, loop, task, first)
     per_step: tuple[str, ...] = ("loss",)
     if not task.keep_compile:
@@ -108,17 +114,17 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
 
     period = loop.eval_every_n_steps
     mngr = _checkpoint.manager(loop, period)
-    source = BatchSource(loop.dataset, loop.batch_size, loop.seed)
     start = 0
-    if mngr is not None:
-        restored = _checkpoint.restore(mngr, model)
-        if restored is not None:
-            start, data_state = restored
-            source.set_state(data_state)
+    restored = _checkpoint.restore(mngr, model) if mngr is not None else None
+    if restored is not None:
+        start, data_state = restored
+        source.set_state(data_state)
+        feed = _checkpoint.Feed(source, start)
+    else:
+        feed = _checkpoint.Feed(source, start, first=first)
     # A model may arrive with optimiser steps taken (a kept compile, or a
     # restored checkpoint); the loop's budget and cadences count this run's.
     offset = int(model.optimizer.iterations.numpy()) - start
-    feed = _checkpoint.Feed(source, start)
     bridge = _bridge(keras)(loop, period, per_step, feed, mngr, offset)
     n_val = (
         _validation_steps(loop.val_dataset, loop.batch_size)
@@ -313,16 +319,17 @@ def _fit_calls(start: int, max_steps: int, period: int) -> list[tuple[int, int, 
 def _validation_steps(dataset: Any, batch_size: int) -> int:
     """The number of batches in one pass of `eval_batches` over ``dataset``.
 
-    Keras needs it to read one pass from an endless generator; a dataset with
-    no length is counted once, by iterating it.
+    Keras needs it to read one pass from an endless generator; data with no
+    length is counted once, by iterating it. An iterable of batches counts its
+    batches.
 
     Raises:
         ValueError: If ``dataset`` is empty.
     """
-    size = len(dataset) if is_indexable(dataset) else sum(1 for _ in dataset)
+    size = len(dataset) if hasattr(dataset, "__len__") else sum(1 for _ in dataset)
     if size == 0:
         raise ValueError("TrainingLoop.val_dataset is empty.")
-    return math.ceil(size / batch_size)
+    return size if is_batches(dataset) else math.ceil(size / batch_size)
 
 
 def _repeat_eval(dataset: Any, batch_size: int) -> Iterator[Any]:

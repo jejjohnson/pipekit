@@ -880,12 +880,17 @@ def test_batch_source_grain_get_state_is_dict():
     np.testing.assert_array_equal(np.asarray(a[1]), np.asarray(b[1]))
 
 
+def _samples(pairs: list[Any]) -> IterableDataset:
+    """Samples as a dataset; a plain list would be read as a list of batches."""
+    return IterableDataset(source=pairs, content_hash="samples")
+
+
 def test_evaluate_weights_a_short_last_batch_by_its_size():
     """#122: 5 samples in batches of 2 → the metric is the mean of all 5."""
     from pipekit_train.backends.equinox._evaluation import _evaluate
 
     ys = [0.0, 0.0, 0.0, 0.0, 10.0]
-    val = [(np.zeros(1, dtype=np.float32), np.float32(y)) for y in ys]
+    val = _samples([(np.zeros(1, dtype=np.float32), np.float32(y)) for y in ys])
 
     class MeanTarget:
         def loss_fn(self, model, batch, key):
@@ -901,7 +906,7 @@ def test_evaluate_weights_a_short_last_batch_by_its_size():
 def test_evaluate_compiles_each_batch_shape_once_across_rounds():
     from pipekit_train.backends.equinox._evaluation import _evaluate
 
-    val = [(np.zeros(1, dtype=np.float32), np.float32(i)) for i in range(5)]
+    val = _samples([(np.zeros(1, dtype=np.float32), np.float32(i)) for i in range(5)])
     traces = 0
 
     class CountTraces:
@@ -923,7 +928,7 @@ def test_evaluate_compiles_each_batch_shape_once_across_rounds():
 def test_evaluate_gives_each_batch_its_own_key_under_jit():
     from pipekit_train.backends.equinox._evaluation import _evaluate
 
-    val = [(np.zeros(1, dtype=np.float32), np.float32(0.0)) for _ in range(4)]
+    val = _samples([(np.zeros(1, dtype=np.float32), np.float32(0.0))] * 4)
 
     class Stochastic:
         def loss_fn(self, model, batch, key):
@@ -1115,8 +1120,8 @@ class _MaskedMean:
         return {"mean_y": total / valid.sum()}
 
 
-def _targets(values: list[float]) -> list[tuple[np.ndarray, np.float32]]:
-    return [(np.zeros(1, dtype=np.float32), np.float32(v)) for v in values]
+def _targets(values: list[float]) -> IterableDataset:
+    return _samples([(np.zeros(1, dtype=np.float32), np.float32(v)) for v in values])
 
 
 def test_eval_fn_gives_the_exact_mean_with_a_short_last_batch():
@@ -1346,3 +1351,75 @@ def test_history_records_eval_and_resets_on_a_rerun() -> None:
 
     assert len(history.train) == 6
     assert history.series("mse", split="eval")[0] == [3, 6]
+
+
+# --- Iterables of batches (#367) ---------------------------------------------
+
+
+def _regression_arrays(n: int = 64) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(n, 1)).astype(np.float32)
+    return xs, 2.0 * xs + 1.0
+
+
+def _batches_loop(dataset: Any, **kwargs: Any) -> TrainingLoop:
+    return TrainingLoop(
+        model_op=EquinoxModelOp(_toy_mlp(jax.random.key(0))),
+        dataset=dataset,
+        loss=MSE(),
+        optimizer_config={"name": "adam", "learning_rate": 1e-2},
+        max_steps=20,
+        backend="equinox",
+        eval_every_n_steps=10,
+        **kwargs,
+    )
+
+
+def test_a_grain_pipeline_trains_as_an_iterable_of_batches():
+    grain = pytest.importorskip("grain")
+    xs, ys = _regression_arrays()
+    samples = list(zip(xs, ys, strict=True))
+    train = (
+        grain.MapDataset.source(samples)
+        .shuffle(seed=0)
+        .repeat()
+        .batch(8, drop_remainder=True)
+        .to_iter_dataset()
+    )
+    val = grain.MapDataset.source(samples[:20]).batch(8).to_iter_dataset()
+    _, artifact = _batches_loop(train, val_dataset=val).run()
+    info = artifact.backend_info
+    assert info["final_step"] == 20
+    assert set(info["final_eval_metrics"]) == {"mse"}
+    # neither iterable has a content_hash(), so the hash is recorded as none
+    assert artifact.dataset_hash is None
+
+
+def test_a_generator_trains_as_an_iterable_of_batches():
+    xs, ys = _regression_arrays()
+    sizes: list[int] = []
+
+    def batches():
+        rng = np.random.default_rng(0)
+        while True:
+            rows = rng.choice(len(xs), size=8, replace=False)
+            sizes.append(len(rows))
+            yield xs[rows], ys[rows]
+
+    _, artifact = _batches_loop(batches(), batch_size=32).run()
+    assert artifact.backend_info["final_step"] == 20
+    assert set(sizes) == {8}  # the generator's batches, not batch_size
+
+
+def test_a_one_shot_validation_iterator_is_refused():
+    xs, ys = _regression_arrays()
+    once = iter([(xs[:8], ys[:8])])
+    with pytest.raises(ValueError, match="starts again at each iter"):
+        _batches_loop(_synthetic_regression(), val_dataset=once)
+
+
+def test_a_training_iterable_that_ends_says_how_to_fix_it():
+    xs, ys = _regression_arrays()
+    once = iter([(xs[:8], ys[:8])] * 3)
+    with pytest.raises(ValueError, match=r"ended after 3 batches.*\.repeat\(\)"):
+        _batches_loop(once).run()

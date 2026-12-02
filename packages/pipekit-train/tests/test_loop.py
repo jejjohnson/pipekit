@@ -197,21 +197,21 @@ def test_training_loop_rejects_bad_model_op():
 
 
 def test_training_loop_rejects_bad_dataset():
-    with pytest.raises(TypeError, match="TrainingDataset"):
+    with pytest.raises(TypeError, match="TrainingDataset or an iterable"):
         TrainingLoop(
             model_op=_IdentityModel(),
-            dataset=[1, 2, 3],  # type: ignore[arg-type]
+            dataset=42,  # type: ignore[arg-type]
             loss=MSE(),
             max_steps=10,
         )
 
 
 def test_training_loop_rejects_bad_val_dataset():
-    with pytest.raises(TypeError, match="TrainingDataset"):
+    with pytest.raises(TypeError, match="TrainingDataset, an iterable"):
         TrainingLoop(
             model_op=_IdentityModel(),
             dataset=_toy_dataset(),
-            val_dataset=[1, 2, 3],  # type: ignore[arg-type]
+            val_dataset=42,  # type: ignore[arg-type]
             loss=MSE(),
             max_steps=10,
         )

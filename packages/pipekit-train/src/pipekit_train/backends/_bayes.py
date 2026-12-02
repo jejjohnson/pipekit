@@ -346,8 +346,22 @@ def materialize_unpaired(dataset: TrainingDataset) -> Any:
     return jnp.asarray(np.stack(items))
 
 
-def model_args(task: NumpyroTask, dataset: TrainingDataset) -> tuple[Any, ...]:
-    """Return the model's positional arguments for a whole dataset."""
+def model_args(task: NumpyroTask, dataset: Any) -> tuple[Any, ...]:
+    """Return the model's positional arguments for a whole dataset.
+
+    Raises:
+        TypeError: If ``dataset`` is an iterable of batches rather than a
+            `TrainingDataset`; these backends read the whole dataset.
+    """
+    from pipekit_train.data._datasets import TrainingDataset
+
+    if not isinstance(dataset, TrainingDataset):
+        raise TypeError(
+            "The numpyro and blackjax backends read the whole dataset, so they "
+            "take a TrainingDataset, not an iterable of batches; got "
+            f"{type(dataset).__name__}. Wrap the samples in a TrainingDataset "
+            "(ArrayDataset, IterableDataset)."
+        )
     if task.supervised:
         return materialize(dataset)
     return (materialize_unpaired(dataset),)
