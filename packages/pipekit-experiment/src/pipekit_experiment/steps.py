@@ -80,8 +80,9 @@ class StepStore:
         found = []
         for entry in self.directory.iterdir():
             match = self._pattern.fullmatch(entry.name)
-            if match is not None:
-                found.append(int(match.group(1)))
+            # only the canonical name: "99.txt" is not step 99's "00000099.txt"
+            if match is not None and entry.name == self.path(int(match[1])).name:
+                found.append(int(match[1]))
         return sorted(found)
 
     def latest(self) -> Path | None:
