@@ -14,7 +14,19 @@ import io
 from typing import Any, ClassVar, cast
 
 import equinox as eqx
+import jax
 from pipekit_ops import Operator
+
+
+def _serialise_leaf(f: Any, leaf: Any) -> None:
+    """Write one leaf; a typed PRNG key is written as its key data (ADR D26).
+
+    The twin of ``pipekit_jax.weights._serialise_leaf``, which reads the
+    bytes back; pipekit-train does not depend on pipekit-jax.
+    """
+    if eqx.is_array(leaf) and jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key):
+        leaf = jax.random.key_data(leaf)
+    eqx.default_serialise_filter_spec(f, leaf)
 
 
 class EquinoxModelOp(Operator):
@@ -68,10 +80,12 @@ class EquinoxModelOp(Operator):
 
         Unfiltered, so that Python scalar fields are written too.
         ``pipekit_jax.JaxModelOp.with_weights`` reads these bytes against an
-        unfiltered skeleton of the same structure.
+        unfiltered skeleton of the same structure. A typed PRNG key is
+        written as its key data, and rebuilt from the skeleton's key
+        implementation on load (ADR D26).
         """
         buffer = io.BytesIO()
-        eqx.tree_serialise_leaves(buffer, self.module)
+        eqx.tree_serialise_leaves(buffer, self.module, filter_spec=_serialise_leaf)
         return buffer.getvalue()
 
     def get_config(self) -> dict[str, Any]:
