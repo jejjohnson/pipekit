@@ -596,6 +596,55 @@ doesn't shard evaluation yet; this makes that possible.
 
 ---
 
+## D25: The Equinox optimiser sees the trainable leaves only
+
+**Status:** proposed
+
+**Context:** The Equinox backend builds and updates the optimiser state from every `eqx.is_array` leaf, while `eqx.filter_grad` differentiates the floating-point ones. A model with a PRNG-key or integer leaf (gauss_flows's `FFJORD` holds its probes' key) fails at the first step with a pytree-structure error. A leaf frozen by a stopped gradient (`paramax.NonTrainable`) still gets optimiser state, and AdamW's decoupled weight decay moves it: 0.016 in 20 steps in the case measured in [`model_leaves.md`](model_leaves.md). The Keras bridge already partitions with `eqx.is_inexact_array`.
+
+**Options:**
+- (A) `EquinoxModelOp(module, trainable=eqx.is_inexact_array)`: a filter spec, a function on leaves or a function from the module to a pytree of booleans, that chooses the leaves the optimiser sees. Both backends read it.
+- (B) The same argument on `TrainingLoop`. Costs: a backend-specific argument on the backend-neutral loop.
+- (C) Recognise `paramax.NonTrainable` in pipekit. Costs: a dependency for one wrapper type.
+
+**Decision:** (A), proposed.
+
+**Consequences:** A model with key or integer leaves trains. A frozen leaf is excluded by the user's filter and gets no optimiser state. Checkpoints keep every array, because the optimiser state holds integer counters.
+
+---
+
+## D26: A PRNG key in a model round-trips as its key data
+
+**Status:** proposed
+
+**Context:** `EquinoxModelOp.serialize_weights` and pipekit-jax's `serialize_weights` write leaves with `eqx.tree_serialise_leaves`, which cannot write a typed key. A key that is part of a model (fixed probes, a fixed mask) changes the model's output, so it is part of the weights.
+
+**Options:**
+- (A) Write `jax.random.key_data(key)` and rebuild with `jax.random.wrap_key_data` and the skeleton leaf's `key_impl`, in the checkpoint and both weight writers.
+- (B) Skip keys and take them from the skeleton. Costs: a skeleton built with another key gives another model.
+
+**Decision:** (A), proposed.
+
+**Consequences:** The weight signature records the key's implementation. Blobs of models without keys are unchanged.
+
+---
+
+## D27: `EarlyStopping(restore_best=True)` returns the best model
+
+**Status:** proposed
+
+**Context:** The Equinox backend returns the model from the last step, up to `patience` evaluations past the best. flowjax's `fit_to_data` and Keras's `EarlyStopping(restore_best_weights=True)` return the best.
+
+**Options:**
+- (A) A `restore_best` flag on `EarlyStopping`; the callback keeps a reference to the model at each improvement and the backend returns it through `_common.best_model(callbacks)`.
+- (B) A separate `KeepBest(metric)` callback. Costs: two callbacks that track the same metric.
+
+**Decision:** (A), proposed; (B) stays open in [`model_leaves.md`](model_leaves.md).
+
+**Consequences:** The artifact's weights and hash are those of the returned model. Backends that do not implement it raise `NotImplementedError` when it is asked for.
+
+---
+
 ## Resolved Questions
 
 | Question                            | Resolution                                         |
