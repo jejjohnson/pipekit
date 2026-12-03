@@ -122,6 +122,21 @@ pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = 
 
 uv applies `[tool.uv.sources]` only to a project's direct dependencies, so every pipekit package named there is listed in `dependencies` too.
 
+**Caching datasets.** `CachedDataset` writes a dataset to a zarr store on the first epoch and reads it back afterwards, and three extras say where the store can live.
+`cache` installs zarr, for a local directory.
+`s3` installs zarr, fsspec and s3fs, for an `s3://` URI.
+`gcs` installs zarr, fsspec and gcsfs, for a `gs://` URI.
+Name the extra beside the others, as in `pipekit-train[equinox,s3]`, and pass the location as `cache_dir`:
+
+```python
+from pipekit_train import CachedDataset
+
+cached = CachedDataset(source=dataset, cache_dir="s3://bucket/path")
+```
+
+Any other fsspec backend that can write, such as Azure Data Lake, works with its fsspec driver installed, which no extra of ours pulls in.
+The cache is written on first use, so a read-only backend such as HTTP cannot hold a new cache.
+
 ## 🌫️ Quickstart: a plume emulator
 
 The toy plume model takes $`\mathbf{x} = (Q, u) \in \mathbb{R}^{D_x}`$, $`D_x = 2`$, with the emission rate $`Q \sim \mathcal{U}(0.5, 2)`$ (scaled units) and the wind speed $`u \sim \mathcal{U}(1, 5)`$ m/s, and returns the peak enhancement $`\mathbf{y} = h(\mathbf{x}) \in \mathbb{R}^{D_y}`$ at $`D_y = 4`$ distances downwind, $`y_d = Q / (u (1 + d))`$ for $`d = 0, \dots, 3`$. `SimulationDataset` draws $`N = 1{,}000`$ simulations, one seed each, and keeps the first 800 seeds for training and the next 100 for validation. The emulator $`g_\text{emu}(\mathbf{x}; \boldsymbol{\theta})`$ is an MLP with weights $`\boldsymbol{\theta}`$, trained by 300 Adam steps on batches $`\mathcal{D}^{(i)}`$ of $`N_\text{batch} = 32`$ pairs to minimise
@@ -236,7 +251,7 @@ Each public name sits on one rung of the GeoStack role ladder, by the job it doe
 |---|---|---|
 | `pipekit_train.data` | `TrainingDataset`, `ArrayDataset`, `IterableDataset`, `SimulationDataset`, `CachedDataset`, `Split`, `hash_config` | `(input, target)` pairs with a content hash and seeded splits, and the zarr cache |
 | `pipekit_train.losses` | `Loss`, `MSE`, `NLL`, `KL`, `Composite`, `call_loss` | The loss protocol and the common losses, as operators |
-| `pipekit_train.loop` | `TrainingLoop`, `TrainerCarryState`, `ValidationStep`, `Callback`, `EarlyStopping`, `Checkpoint`, `LogToExperiment`, `History`, `MetricWriter`, `JSONLWriter` | The loop as a `StatefulOperator`, its hooks and its metric writers |
+| `pipekit_train.loop` | `TrainingLoop`, `TrainerCarryState`, `ValidationStep`, `Callback`, `EarlyStopping`, `Checkpoint`, `LogToExperiment`, `History`, `MetricWriter`, `JSONLWriter` | The loop as a `StatefulOperator`, its hooks and its metric writers; `MetricWriter` and `JSONLWriter` are re-exported from `pipekit_experiment`, where they live |
 | `pipekit_train.sweep` | `HyperSweep`, `ParameterGrid`, `SweepResult`, `SweepCarryState` | One loop per parameter set, ranked, run one after another |
 | `pipekit_train.backends.equinox` | `EquinoxModelOp`, `TrainState`, `TrainTask`, `train_step`, `save_state`, `restore_state`, `ShardingSpec`, `shard_train_state`, `run` | The reference backend (`equinox` extra) |
 | `pipekit_train.backends.numpyro` | `NumpyroTask`, `NumpyroPredictiveOp`, `run_svi`, `run_mcmc` | SVI and NUTS (`numpyro` extra) |
@@ -288,7 +303,7 @@ pipekit-train is a package of the pipekit [uv workspace](https://docs.astral.sh/
 | Training artifacts, registries, trackers (`experiment` extra) | [pipekit-experiment](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-experiment) |
 | The dataset cache (`cache`, `s3`, `gcs` extras) | [zarr](https://github.com/zarr-developers/zarr-python) and [fsspec](https://github.com/fsspec/filesystem_spec) |
 
-Dependencies point one way. pipekit-train needs pipekit-ops alone, and pipekit-cycle and pipekit-experiment only through extras; it does not use pipekit-array, and nothing in it imports a package built on it. On `main`, [geotoolz](https://github.com/jejjohnson/geotoolz)'s geotoolz-patcher builds its `XarrayWindowDataset` on `pipekit_train.data`, behind its `train` extra. [plumax](https://github.com/jejjohnson/plumax) trains its footprint emulator with the datasets, `MSE`, `EarlyStopping`, `TrainingLoop` and the Equinox model wrapper, behind its `emulate` extra. The notebooks of [kernellib](https://github.com/jejjohnson/kernellib)'s docs train with its loop, and the workspace's `pipekit` package installs it with the others. [pipekit-jax](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-jax) is not a dependency, but its `JaxModelOp` is the model wrapper to train with when the weights must be reloaded from a registry.
+Dependencies point one way. pipekit-train needs pipekit-ops and pipekit-experiment, whose `MetricWriter` protocol it re-exports, and pipekit-cycle only through an extra; it does not use pipekit-array, and nothing in it imports a package built on it. On `main`, [geotoolz](https://github.com/jejjohnson/geotoolz)'s geotoolz-patcher builds its `XarrayWindowDataset` on `pipekit_train.data`, behind its `train` extra. [plumax](https://github.com/jejjohnson/plumax) trains its footprint emulator with the datasets, `MSE`, `EarlyStopping`, `TrainingLoop` and the Equinox model wrapper, behind its `emulate` extra. The notebooks of [kernellib](https://github.com/jejjohnson/kernellib)'s docs train with its loop, and the workspace's `pipekit` package installs it with the others. [pipekit-jax](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-jax) is not a dependency, but its `JaxModelOp` is the model wrapper to train with when the weights must be reloaded from a registry.
 
 ## 🌳 Repository layout
 

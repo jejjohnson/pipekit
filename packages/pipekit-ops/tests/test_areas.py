@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import ast
 import importlib
+import inspect
 import json
 import pickle
+import typing
 from pathlib import Path
 
 import pipekit_ops
@@ -149,3 +151,21 @@ def test_a_class_is_recorded_only_where_the_module_holds_it() -> None:
 
     with pytest.raises(ValueError, match="no Stray"):
         pipekit_ops.core.record_under("pipekit_ops", Stray)
+
+
+def test_get_type_hints_resolves_every_public_class_and_subclass() -> None:
+    """`record_under` re-homes classes, and their annotations still resolve."""
+    classes = [v for v in vars(pipekit_ops).values() if inspect.isclass(v)]
+    assert pipekit_ops.Operator in classes
+    for cls in classes:
+        typing.get_type_hints(cls)
+
+    class Custom(pipekit_ops.Operator):
+        extra: typing.ClassVar[int] = 1
+
+        def __call__(self, x):
+            return x
+
+    hints = typing.get_type_hints(Custom)
+    assert "forbid_in_yaml" in hints
+    assert pipekit_ops.Operator.__module__ == "pipekit_ops"

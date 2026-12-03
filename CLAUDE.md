@@ -34,6 +34,7 @@ make test                 # uv run pytest -v (all packages)
 make format               # ruff format . && ruff check --fix .
 make lint                 # ruff check .
 make typecheck            # ty check on every package's src dir
+make typecheck-extras     # the same with the train extras installed (sync --group typecheck --group train-extras first)
 make precommit            # pre-commit run --all-files
 make docs-serve           # build the docs site and serve it locally
 ```

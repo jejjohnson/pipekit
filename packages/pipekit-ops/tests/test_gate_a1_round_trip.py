@@ -17,6 +17,8 @@ from typing import Any
 import pipekit_ops
 import pytest
 from pipekit_ops import (
+    AllOf,
+    AnyOf,
     AssertCallable,
     AssertDType,
     AssertHasAttribute,
@@ -32,6 +34,9 @@ from pipekit_ops import (
     Count,
     CountBy,
     Dissoc,
+    EveryInterval,
+    EveryN,
+    EveryWallSeconds,
     Fanout,
     Filter,
     Fold,
@@ -67,6 +72,7 @@ from pipekit_ops import (
     Until,
     UpdateIn,
     ValMap,
+    When,
     Zip,
 )
 from pipekit_ops.testing import _assert_same, assert_round_trip, public_operators
@@ -123,6 +129,8 @@ SKIP: dict[str, str] = {
 
 #: name -> (build the operator, positional inputs, keyword inputs)
 CASES: dict[str, tuple[Callable[[], Operator], tuple[Any, ...], dict[str, Any]]] = {
+    "AllOf": (lambda: AllOf(EveryN(2), Get("ok")), ({"ok": True},), {}),
+    "AnyOf": (lambda: AnyOf(EveryN(2), EveryWallSeconds(60.0)), (None,), {}),
     "AssertDType": (lambda: AssertDType("float32"), (_Field(),), {}),
     "AssertHasAttribute": (lambda: AssertHasAttribute("units", "K"), (_Field(),), {}),
     "AssertShape": (lambda: AssertShape((2, None)), (_Field(),), {}),
@@ -146,6 +154,13 @@ CASES: dict[str, tuple[Callable[[], Operator], tuple[Any, ...], dict[str, Any]]]
     "Count": (Count, ([1, 2, 3],), {}),
     "CountBy": (lambda: CountBy("t"), ([{"t": "A"}, {"t": "B"}, {"t": "A"}],), {}),
     "Dissoc": (lambda: Dissoc(("a",)), ({"a": 1, "b": 2},), {}),
+    "EveryInterval": (
+        lambda: EveryInterval(1.0, key=Get("t"), origin=0.5),
+        ({"t": 2.0},),
+        {},
+    ),
+    "EveryN": (lambda: EveryN(1), (None,), {}),
+    "EveryWallSeconds": (lambda: EveryWallSeconds(60.0), (None,), {}),
     "Fanout": (lambda: Fanout({"a": _Scale(2.0), "b": Identity()}), (3.0,), {}),
     "Filter": (lambda: Filter(Get("ok")), ([{"ok": True}, {"ok": False}],), {}),
     "Get": (lambda: Get(("a", "z"), default=None), ({"a": 1},), {}),
@@ -199,6 +214,7 @@ CASES: dict[str, tuple[Callable[[], Operator], tuple[Any, ...], dict[str, Any]]]
         {},
     ),
     "ValMap": (lambda: ValMap(_Scale(2.0)), ({"a": 1.0},), {}),
+    "When": (lambda: When(EveryN(2), _Scale(2.0)), (3.0,), {}),
     "Zip": (lambda: Zip(strict=False), ([1, 2], "ab"), {}),
     "Until": (
         lambda: Until(_Scale(2.0), Const(False), max_iter=3, on_max="return"),
