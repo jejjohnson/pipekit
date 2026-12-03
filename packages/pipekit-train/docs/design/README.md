@@ -18,8 +18,9 @@ docs/design/
 ├── architecture.md        # The layered design + integration with
 │                          # pipekit, pipekit-cycle, pipekit-experiment.
 ├── boundaries.md          # Non-goals, open questions, future work.
-├── decisions.md           # ADRs D1–D14 (carrier-agnostic + Equinox +
-│                          # sharding + NumPyro + BlackJAX).
+├── decisions.md           # ADRs D1–D24 (carrier-agnostic + Equinox +
+│                          # sharding + NumPyro + BlackJAX + Keras +
+│                          # data contracts).
 ├── numpyro_adapter.md     # Full design — the NumPyro backends numpyro-svi
 │                          # + numpyro-mcmc. Companion to api/adapters.md.
 ├── blackjax_adapter.md    # Full design — the BlackJAX sampler backend
@@ -27,6 +28,9 @@ docs/design/
 ├── keras_adapter.md       # Full design — the Keras 3 backend on JAX
 │                          # (compile/fit, KerasModelOp, EquinoxLayer)
 │                          # and its plan.
+├── training_data.md       # Full design — what the loop reads: any
+│                          # iterable of batches, one built-in batcher,
+│                          # Grain in the docs only.
 ├── api/
 │   ├── README.md          # Core abstractions (TrainingDataset,
 │   │                      # Loss, TrainingLoop, Callback, MetricWriter).
