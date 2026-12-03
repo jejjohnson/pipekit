@@ -548,6 +548,103 @@ doesn't shard evaluation yet; this makes that possible.
 
 ---
 
+## D22: The loop reads iterables of batches; pipekit-train defines no data protocol
+
+**Status:** proposed
+
+**Context:** `TrainingLoop` accepts only a `TrainingDataset`, and the backends batch it in three private ways (`BatchSource`, `_eval_pass`, `_validation_batches`) plus `_bayes.materialize`. A dataset's own reader is reached through `build_batch_iter(batch_size, seed)`, which carries no shard and no mode. Grain already provides datasets, loaders, sharding, worker processes and Orbax checkpoints for anyone who wants them. See [`training_data.md`](training_data.md).
+
+**Options:**
+- (A) `dataset=` and `val_dataset=` take a `TrainingDataset` or any iterable of `(X, Y)` batches. An iterator with `get_state` and `set_state` is checkpointed through them; one without is resumed by skipping. `build_batch_iter` is removed.
+- (B) `Dataset`, `DataLoader` and `DataModule` protocols with a `LoaderSpec` and a Grain loader behind them (version 0.1.0 of the design page). Costs: they re-describe what Grain already offers, and every library has a second contract to implement.
+
+**Decision:** (A) (owner, 2 Dec 2026).
+
+**Consequences:** A Grain pipeline, a generator or a library's own reader trains as it is. The training iterable must not end, and the validation iterable must start again at each `iter()`. The artifact's hash comes from `content_hash()` when the iterable has one.
+
+---
+
+## D23: Grain is not a dependency of pipekit-train
+
+**Status:** proposed
+
+**Context:** Grain is in the `[equinox]` and `[keras]` extras for one function, the shuffle, repeat, batch and shard chain in `BatchSource`. pipekit-train already has a batcher without Grain, `_ArrayBatches`, with a seeded permutation per epoch and a JSON position. Measured: a 4,096-row batch read with one index takes 0.29 ms, and read row by row and stacked without Grain 11.9 ms.
+
+**Options:**
+- (A) `_ArrayBatches` becomes the batcher for every indexable `TrainingDataset`, with the process shard added, reading a batch through `rows(indices)` when the dataset has it. Grain leaves the extras and joins the docs dependency group.
+- (B) Keep Grain in the backend extras. Costs: every Equinox or Keras user installs it for one chain that pipekit already has a replacement for.
+
+**Decision:** (A) (owner, 2 Dec 2026).
+
+**Consequences:** Tests whose expected values depend on Grain's shuffle order change once. A package depends on Grain only when its own code builds Grain pipelines, and then in the extra of that feature (geopatcher's block reader). The docs show Grain pipelines passed to the loop.
+
+---
+
+## D24: Every backend reads through one internal reader
+
+**Status:** proposed
+
+**Context:** Equinox, Keras and `ValidationStep` each batch the validation set their own way, and `TrainingArtifact.dataset_hash` covers the training set only.
+
+**Options:**
+- (A) One internal reader in `backends/_batches.py` with training batches, evaluation batches (in order, last batch smaller) and the whole split. Equinox and Keras read the first two. The NumPyro and BlackJAX backends read the whole split for full-batch algorithms and the training batches for minibatch ones. The hash covers the training and validation sets.
+- (B) Keep a reader per backend. Costs: the readers drift, as they have.
+
+**Decision:** (A).
+
+**Consequences:** `_eval_pass`, `_validation_batches` and `_bayes.materialize` are removed. The hashes of saved artifacts with a validation set change once. Minibatch SVI, SG-MCMC and minibatch VI, when built, read the training batches; NUTS, the other BlackJAX MCMC kernels, `HMCECS`, SMC and Pathfinder read the whole split (owner, 2 Dec 2026).
+
+---
+
+## D25: The Equinox optimiser sees the trainable leaves only
+
+**Status:** accepted (owner, 2 Dec 2026)
+
+**Context:** The Equinox backend builds and updates the optimiser state from every `eqx.is_array` leaf, while `eqx.filter_grad` differentiates the floating-point ones. A model with a PRNG-key or integer leaf (gauss_flows's `FFJORD` holds its probes' key) fails at the first step with a pytree-structure error. A leaf frozen by a stopped gradient (`paramax.NonTrainable`) still gets optimiser state, and AdamW's decoupled weight decay moves it: 0.016 in 20 steps in the case measured in [`model_leaves.md`](model_leaves.md). The Keras bridge already partitions with `eqx.is_inexact_array`.
+
+**Options:**
+- (A) `EquinoxModelOp(module, trainable=eqx.is_inexact_array)`: an Equinox filter spec (a function on leaves, or a pytree of booleans that is a prefix of the module) that chooses the leaves the optimiser sees.
+- (B) The same argument on `TrainingLoop`. Costs: a backend-specific argument on the backend-neutral loop.
+- (C) Recognise `paramax.NonTrainable` in pipekit. Costs: a dependency for one wrapper type.
+
+**Decision:** (A) (owner, 2 Dec 2026).
+
+**Consequences:** A model with key or integer leaves trains. A frozen leaf is excluded by the user's filter and gets no optimiser state. Checkpoints keep every array, because the optimiser state holds integer counters.
+
+---
+
+## D26: A PRNG key in a model round-trips as its key data
+
+**Status:** accepted (owner, 2 Dec 2026)
+
+**Context:** `EquinoxModelOp.serialize_weights` and pipekit-jax's `serialize_weights` write leaves with `eqx.tree_serialise_leaves`, which cannot write a typed key. A key that is part of a model (fixed probes, a fixed mask) changes the model's output, so it is part of the weights.
+
+**Options:**
+- (A) Write `jax.random.key_data(key)` and rebuild with `jax.random.wrap_key_data` and the skeleton leaf's `key_impl`, in the checkpoint and both weight writers.
+- (B) Skip keys and take them from the skeleton. Costs: a skeleton built with another key gives another model.
+
+**Decision:** (A) (owner, 2 Dec 2026).
+
+**Consequences:** The weight signature records the key's implementation. Blobs of models without keys are unchanged.
+
+---
+
+## D27: `EarlyStopping(restore_best=True)` returns the best model
+
+**Status:** accepted (owner, 2 Dec 2026)
+
+**Context:** The Equinox backend returns the model from the last step, up to `patience` evaluations past the best. flowjax's `fit_to_data` and Keras's `EarlyStopping(restore_best_weights=True)` return the best.
+
+**Options:**
+- (A) A `restore_best` flag on `EarlyStopping`; the callback keeps a reference to the model at each improvement and the backend returns it through `_common.best_model(callbacks)`.
+- (B) A separate `KeepBest(metric)` callback. Costs: two callbacks that track the same metric.
+
+**Decision:** (A) (owner, 2 Dec 2026).
+
+**Consequences:** The artifact's weights and hash are those of the returned model. Backends that do not implement it raise `NotImplementedError` when it is asked for.
+
+---
+
 ## Resolved Questions
 
 | Question                            | Resolution                                         |
