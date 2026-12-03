@@ -256,6 +256,9 @@ def _take(tree: Any, index: int) -> Any:
 class _ArrayBatches:
     """Shuffled batches of an `ArrayDataset`, each taken with one index per leaf.
 
+    The training loop's built-in batcher for any dataset with a ``rows(indices)``
+    method read on one process.
+
     Each epoch draws a permutation from ``(seed, epoch)`` and slices it into
     ``batch_size`` rows, dropping the remainder, so a batch costs one fancy
     index per array rather than one Python call per row. The position is
@@ -311,7 +314,7 @@ class ArrayDataset(TrainingDataset):
     Each of ``inputs`` and ``targets`` is an array or any pytree of arrays (a
     tuple, a dict, an ``eqx.Module``) whose leaves share the leading axis N.
     The training loop draws its shuffled batches with one index per array
-    (``build_batch_iter``), not one Python call per row, and its content hash
+    (through `rows`), not one Python call per row, and its content hash
     is taken from the array bytes.
 
     Args:
@@ -375,28 +378,6 @@ class ArrayDataset(TrainingDataset):
     def rows(self, indices: Any) -> tuple[Any, Any]:
         """The rows at ``indices`` of the inputs and of the targets, as one batch."""
         return _take(self.inputs, indices), _take(self.targets, indices)
-
-    def build_batch_iter(self, batch_size: int, seed: int) -> _ArrayBatches | None:
-        """Shuffled batches built with one index per array, for the training loop.
-
-        Declines (returns ``None``) when JAX runs several processes, so the
-        backend's process-sharded Grain path reads the dataset instead.
-
-        Raises:
-            ValueError: If the dataset holds fewer than ``batch_size`` rows.
-        """
-        try:
-            import jax
-
-            if jax.process_count() > 1:
-                return None
-        except ImportError:
-            pass
-        if self._n < batch_size:
-            raise ValueError(
-                f"ArrayDataset has {self._n} rows but batch_size={batch_size}."
-            )
-        return _ArrayBatches(self, batch_size, seed)
 
     def content_hash(self) -> str:
         import numpy as np

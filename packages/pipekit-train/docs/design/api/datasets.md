@@ -194,8 +194,9 @@ next `__iter__`.
 The lazy, indexable windowed-Zarr dataset now lives in geotoolz-patcher as
 `geopatcher.integrations.train.XarrayWindowDataset` (the `[train]` extra). It
 needs geopatcher's temporal stencils, and keeping it here made pipekit import
-geopatcher while geotoolz depends on pipekit. It still rides the Equinox
-adapter's Grain path and its `build_batch_iter` hook.
+geopatcher while geotoolz depends on pipekit. It rides the Equinox
+adapter's Grain path; its own block reader reaches the loop as an iterable of
+batches, since the `build_batch_iter` hook was removed.
 `pipekit_train.XarrayWindowDataset` raises an `ImportError` naming the new
 home.
 

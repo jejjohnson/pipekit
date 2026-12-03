@@ -45,6 +45,7 @@ from pipekit_train.backends.equinox import (
     train_step,
 )
 from pipekit_train.backends.equinox._state import _build_optimizer, _SynthesisedTask
+from pipekit_train.data import hash_config
 
 
 # --- Test fixtures --------------------------------------------------------
@@ -262,7 +263,10 @@ def test_run_end_to_end_loss_decreases():
     assert "equinox_version" in info
     assert "optax_version" in info
     assert info["final_step"] == 100
-    assert artifact.dataset_hash == dataset.content_hash()
+    # with a validation set the hash covers both sets (#368)
+    assert artifact.dataset_hash == hash_config(
+        dataset.content_hash(), val_dataset.content_hash()
+    )
 
 
 def test_run_with_early_stopping_breaks_early():
@@ -748,9 +752,9 @@ def test_finished_resume_does_not_construct_iterator(tmp_path):
     assert isinstance(trained, EquinoxModelOp)
 
 
-def test_batch_source_streaming_get_state_is_none():
-    """BatchSource over an IterableDataset (no random access) has no
-    iterator state — get_state() returns None; set_state(None) no-ops."""
+def test_batch_source_streaming_state_counts_batches():
+    """BatchSource over an IterableDataset (no random access) saves the number
+    of batches read; set_state(None) leaves it unchanged."""
     from pipekit_train.backends.equinox._batches import _BatchSource
 
     streaming_ds = IterableDataset(
@@ -758,11 +762,83 @@ def test_batch_source_streaming_get_state_is_none():
         content_hash="streaming-smoke",
     )
     src = _BatchSource(streaming_ds, batch_size=2, seed=0)
-    assert src.get_state() is None
+    assert src.get_state() == {"batches": 0}
     src.set_state(None)  # no-op
     # And it still produces batches.
     x, _y = src.next_batch()
     assert x.shape == (2, 1)
+    assert src.get_state() == {"batches": 1}
+
+
+class _Positioned:
+    """An iterator over samples that saves and restores its own position."""
+
+    def __init__(self, pairs: list[Any], log: list[str]) -> None:
+        self.pairs = pairs
+        self.i = 0
+        self.log = log
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i >= len(self.pairs):
+            raise StopIteration
+        self.i += 1
+        return self.pairs[self.i - 1]
+
+    def get_state(self) -> dict[str, int]:
+        return {"i": self.i}
+
+    def set_state(self, state: dict[str, int]) -> None:
+        self.log.append(f"restore {state['i']}")
+        self.i = state["i"]
+
+
+class _PositionedStream(IterableDataset):
+    """A stream whose iterator has get_state and set_state."""
+
+    def __init__(self, pairs: list[Any]) -> None:
+        super().__init__(source=pairs, content_hash="positioned")
+        self.log: list[str] = []
+
+    def __iter__(self):
+        return _Positioned(list(self.source), self.log)
+
+
+@pytest.mark.parametrize("kind", ["skipped", "restored"])
+def test_a_streaming_run_resumes_to_the_uninterrupted_weights(tmp_path, kind):
+    """10 steps at once, or 5, a checkpoint, and 5 more: the same weights."""
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(50, 1)).astype(np.float32)
+    pairs = list(zip(xs, 2.0 * xs + 1.0, strict=True))
+
+    def run(max_steps: int, directory: Any) -> Any:
+        dataset = (
+            _PositionedStream(pairs)
+            if kind == "restored"
+            else IterableDataset(source=pairs, content_hash="stream-50")
+        )
+        trained, _ = TrainingLoop(
+            model_op=EquinoxModelOp(_toy_mlp(jax.random.key(0))),
+            dataset=dataset,
+            loss=MSE(),
+            optimizer_config={"name": "adam", "learning_rate": 1e-2},
+            max_steps=max_steps,
+            batch_size=8,  # 6 batches a pass: steps 7 to 10 are on the second
+            backend="equinox",
+            checkpoint_dir=directory,
+            eval_every_n_steps=5,
+        ).run()
+        return jax.tree.leaves(eqx.filter(trained.module, eqx.is_array)), dataset
+
+    uninterrupted, _ = run(10, None)
+    run(5, str(tmp_path))
+    resumed, dataset = run(10, str(tmp_path))
+    for a, b in zip(uninterrupted, resumed, strict=True):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+    if kind == "restored":
+        assert dataset.log == ["restore 40"]
 
 
 def test_batch_source_grain_get_state_is_dict():
@@ -812,12 +888,17 @@ def test_batch_source_grain_get_state_is_dict():
     np.testing.assert_array_equal(np.asarray(a[1]), np.asarray(b[1]))
 
 
+def _samples(pairs: list[Any]) -> IterableDataset:
+    """Samples as a dataset; a plain list would be read as a list of batches."""
+    return IterableDataset(source=pairs, content_hash="samples")
+
+
 def test_evaluate_weights_a_short_last_batch_by_its_size():
     """#122: 5 samples in batches of 2 → the metric is the mean of all 5."""
     from pipekit_train.backends.equinox._evaluation import _evaluate
 
     ys = [0.0, 0.0, 0.0, 0.0, 10.0]
-    val = [(np.zeros(1, dtype=np.float32), np.float32(y)) for y in ys]
+    val = _samples([(np.zeros(1, dtype=np.float32), np.float32(y)) for y in ys])
 
     class MeanTarget:
         def loss_fn(self, model, batch, key):
@@ -833,7 +914,7 @@ def test_evaluate_weights_a_short_last_batch_by_its_size():
 def test_evaluate_compiles_each_batch_shape_once_across_rounds():
     from pipekit_train.backends.equinox._evaluation import _evaluate
 
-    val = [(np.zeros(1, dtype=np.float32), np.float32(i)) for i in range(5)]
+    val = _samples([(np.zeros(1, dtype=np.float32), np.float32(i)) for i in range(5)])
     traces = 0
 
     class CountTraces:
@@ -855,7 +936,7 @@ def test_evaluate_compiles_each_batch_shape_once_across_rounds():
 def test_evaluate_gives_each_batch_its_own_key_under_jit():
     from pipekit_train.backends.equinox._evaluation import _evaluate
 
-    val = [(np.zeros(1, dtype=np.float32), np.float32(0.0)) for _ in range(4)]
+    val = _samples([(np.zeros(1, dtype=np.float32), np.float32(0.0))] * 4)
 
     class Stochastic:
         def loss_fn(self, model, batch, key):
@@ -876,7 +957,8 @@ def test_evaluate_gives_each_batch_its_own_key_under_jit():
 
 
 def test_compiled_evaluate_matches_the_eager_loop():
-    from pipekit_train.backends.equinox._evaluation import _eval_pass, _evaluate
+    from pipekit_train.backends._batches import eval_batches
+    from pipekit_train.backends.equinox._evaluation import _evaluate
 
     model = _toy_mlp(jax.random.PRNGKey(0))
     val = _synthetic_regression(n=21)
@@ -886,7 +968,8 @@ def test_compiled_evaluate_matches_the_eager_loop():
     total = 0.0
     n = 0
     key = jax.random.PRNGKey(0)
-    for batch in _eval_pass(val, 4):
+    for rows in eval_batches(val, 4):
+        batch = jax.tree.map(jnp.asarray, rows)
         key, batch_key = jax.random.split(key)
         _, aux = task.loss_fn(model, batch, batch_key)
         size = len(batch[0])
@@ -895,6 +978,39 @@ def test_compiled_evaluate_matches_the_eager_loop():
 
     assert n == 21
     assert metrics["mse"] == pytest.approx(total / n, rel=1e-5)
+
+
+def test_validation_reads_the_shared_reader_and_is_the_per_sample_mean(monkeypatch):
+    """70 rows in batches of 32: batches of 32, 32 and 6, and the mean over 70."""
+    from pipekit_train.backends.equinox import _evaluation
+
+    sizes: list[int] = []
+    shared = _evaluation.eval_batches
+
+    def recording(dataset, batch_size):
+        for batch in shared(dataset, batch_size):
+            sizes.append(len(batch[0]))
+            yield batch
+
+    monkeypatch.setattr(_evaluation, "eval_batches", recording)
+    val = _synthetic_regression(n=70, seed=2)
+    op, artifact = TrainingLoop(
+        model_op=EquinoxModelOp(_toy_mlp(jax.random.PRNGKey(0))),
+        dataset=_synthetic_regression(),
+        val_dataset=val,
+        loss=MSE(),
+        backend="equinox",
+        max_steps=20,
+        eval_every_n_steps=20,
+        batch_size=32,
+    ).run()
+
+    assert sizes == [32, 32, 6]
+    xs = jnp.stack([x for x, _ in val])
+    ys = jnp.stack([y for _, y in val])
+    exact = float(jnp.mean((jax.vmap(op.module)(xs) - ys) ** 2))
+    eval_metrics = artifact.backend_info["final_eval_metrics"]
+    assert eval_metrics["mse"] == pytest.approx(exact, rel=1e-5)
 
 
 # --- Checkpoint directory and final step -----------------------------------
@@ -1012,8 +1128,8 @@ class _MaskedMean:
         return {"mean_y": total / valid.sum()}
 
 
-def _targets(values: list[float]) -> list[tuple[np.ndarray, np.float32]]:
-    return [(np.zeros(1, dtype=np.float32), np.float32(v)) for v in values]
+def _targets(values: list[float]) -> IterableDataset:
+    return _samples([(np.zeros(1, dtype=np.float32), np.float32(v)) for v in values])
 
 
 def test_eval_fn_gives_the_exact_mean_with_a_short_last_batch():
@@ -1243,3 +1359,75 @@ def test_history_records_eval_and_resets_on_a_rerun() -> None:
 
     assert len(history.train) == 6
     assert history.series("mse", split="eval")[0] == [3, 6]
+
+
+# --- Iterables of batches (#367) ---------------------------------------------
+
+
+def _regression_arrays(n: int = 64) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(n, 1)).astype(np.float32)
+    return xs, 2.0 * xs + 1.0
+
+
+def _batches_loop(dataset: Any, **kwargs: Any) -> TrainingLoop:
+    return TrainingLoop(
+        model_op=EquinoxModelOp(_toy_mlp(jax.random.key(0))),
+        dataset=dataset,
+        loss=MSE(),
+        optimizer_config={"name": "adam", "learning_rate": 1e-2},
+        max_steps=20,
+        backend="equinox",
+        eval_every_n_steps=10,
+        **kwargs,
+    )
+
+
+def test_a_grain_pipeline_trains_as_an_iterable_of_batches():
+    grain = pytest.importorskip("grain")
+    xs, ys = _regression_arrays()
+    samples = list(zip(xs, ys, strict=True))
+    train = (
+        grain.MapDataset.source(samples)
+        .shuffle(seed=0)
+        .repeat()
+        .batch(8, drop_remainder=True)
+        .to_iter_dataset()
+    )
+    val = grain.MapDataset.source(samples[:20]).batch(8).to_iter_dataset()
+    _, artifact = _batches_loop(train, val_dataset=val).run()
+    info = artifact.backend_info
+    assert info["final_step"] == 20
+    assert set(info["final_eval_metrics"]) == {"mse"}
+    # neither iterable has a content_hash(), so the hash is recorded as none
+    assert artifact.dataset_hash is None
+
+
+def test_a_generator_trains_as_an_iterable_of_batches():
+    xs, ys = _regression_arrays()
+    sizes: list[int] = []
+
+    def batches():
+        rng = np.random.default_rng(0)
+        while True:
+            rows = rng.choice(len(xs), size=8, replace=False)
+            sizes.append(len(rows))
+            yield xs[rows], ys[rows]
+
+    _, artifact = _batches_loop(batches(), batch_size=32).run()
+    assert artifact.backend_info["final_step"] == 20
+    assert set(sizes) == {8}  # the generator's batches, not batch_size
+
+
+def test_a_one_shot_validation_iterator_is_refused():
+    xs, ys = _regression_arrays()
+    once = iter([(xs[:8], ys[:8])])
+    with pytest.raises(ValueError, match="starts again at each iter"):
+        _batches_loop(_synthetic_regression(), val_dataset=once)
+
+
+def test_a_training_iterable_that_ends_says_how_to_fix_it():
+    xs, ys = _regression_arrays()
+    once = iter([(xs[:8], ys[:8])] * 3)
+    with pytest.raises(ValueError, match=r"ended after 3 batches.*\.repeat\(\)"):
+        _batches_loop(once).run()

@@ -40,13 +40,17 @@ class Feed:
     Args:
         source: The training batches.
         step: The number of steps already trained, 0 for a new run.
+        first: A batch already read from ``source`` for step ``step + 1``.
     """
 
-    def __init__(self, source: BatchSource, step: int = 0) -> None:
+    def __init__(self, source: BatchSource, step: int = 0, first: Any = None) -> None:
         self.source = source
         self.trained = step
         self._read = step
         self._held: dict[int, tuple[Any, Any]] = {}
+        if first is not None:
+            self._read = step + 1
+            self._held[self._read] = (first, source.get_state())
 
     def batches(self) -> Iterator[Any]:
         """Yield the batch of each step after the last one trained."""
@@ -155,7 +159,7 @@ def restore(mngr: Any, model: Any) -> tuple[int, Any] | None:
 
     Returns:
         ``(step, data_state)``, or ``None`` when there is no checkpoint.
-        ``data_state`` is ``None`` for a streaming dataset.
+        ``data_state`` is ``None`` for a checkpoint saved without a position.
     """
     import orbax.checkpoint as ocp  # ty: ignore[unresolved-import]
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import subprocess
 import warnings
+from collections.abc import Iterable, Iterator
 from importlib import import_module
 from typing import Any, ClassVar, Literal
 
@@ -23,7 +24,7 @@ from pipekit_experiment.artifacts import TrainingArtifact
 from pipekit_ops import CarryState, Operator, StatefulOperator, dumps
 from pipekit_ops.saving import pipeline_hash
 
-from pipekit_train.data._datasets import TrainingDataset
+from pipekit_train.data._datasets import TrainingDataset, hash_config
 from pipekit_train.loop._writer import MetricWriter
 from pipekit_train.losses._losses import Loss
 
@@ -222,8 +223,16 @@ class TrainingLoop(StatefulOperator):
         model_op: Untrained model Operator. Backend-specific (an
             equinox/keras module wrapped in a
             pipekit_ops.Operator).
-        dataset: A `TrainingDataset`.
-        val_dataset: Optional held-out `TrainingDataset` for eval.
+        dataset: A `TrainingDataset`, which the backend batches, or any
+            iterable of ``(x, y)`` batches, which it reads as given: a Grain
+            pipeline, a generator, a library's own reader. The iterable should
+            yield batches without end (a Grain pipeline with ``.repeat()``);
+            one with ``get_state()`` and ``set_state()`` is saved and restored
+            with each checkpoint, and any other is resumed by reading it again
+            and skipping the batches already trained on.
+        val_dataset: Optional held-out data for eval: a `TrainingDataset`, or an
+            iterable of ``(x, y)`` batches that starts again at each ``iter()``
+            (a Grain dataset does; a generator does not).
         loss: A `Loss`. Ignored if ``task`` is supplied.
         task: Optional backend-native task interface. Lets power users
             bypass the auto-synthesised `Loss` path.
@@ -233,7 +242,8 @@ class TrainingLoop(StatefulOperator):
         max_steps: Total optimisation steps. (Per-step is the unit;
             see ADR D10.)
         steps_per_epoch: Optional. Controls when on_epoch_end fires.
-        batch_size: Per-step minibatch size.
+        batch_size: Per-step minibatch size. Not used for an iterable of
+            batches, which sets its own.
         backend: One of ``"equinox"``, ``"keras"``,
             ``"numpyro-svi"``, ``"numpyro-mcmc"``, ``"blackjax"``.
         callbacks: Tuple of `Callback` instances.
@@ -249,6 +259,12 @@ class TrainingLoop(StatefulOperator):
             the carrier-agnostic core never imports JAX.
         seed: Master PRNG seed.
 
+    Raises:
+        TypeError: If ``dataset`` or ``val_dataset`` is neither a
+            `TrainingDataset` nor iterable.
+        ValueError: If ``val_dataset`` is a one-shot iterator, which would be
+            empty at the second validation.
+
     Raises (at run-time):
         ValueError: if neither ``loss`` nor ``task`` is supplied.
         ValueError: if ``backend`` isn't recognised.
@@ -262,8 +278,8 @@ class TrainingLoop(StatefulOperator):
     def __init__(
         self,
         model_op: Operator,
-        dataset: TrainingDataset,
-        val_dataset: TrainingDataset | None = None,
+        dataset: TrainingDataset | Iterable[Any],
+        val_dataset: TrainingDataset | Iterable[Any] | None = None,
         loss: Loss | None = None,
         task: Any | None = None,
         optimizer_config: dict[str, Any] | None = None,
@@ -290,15 +306,25 @@ class TrainingLoop(StatefulOperator):
                 "TrainingLoop.model_op must be an Operator; got "
                 f"{type(model_op).__name__}."
             )
-        if not isinstance(dataset, TrainingDataset):
+        if not isinstance(dataset, TrainingDataset | Iterable):
             raise TypeError(
-                "TrainingLoop.dataset must be a TrainingDataset; got "
-                f"{type(dataset).__name__}."
+                "TrainingLoop.dataset must be a TrainingDataset or an iterable "
+                f"of (x, y) batches; got {type(dataset).__name__}."
             )
-        if val_dataset is not None and not isinstance(val_dataset, TrainingDataset):
+        if val_dataset is not None and not isinstance(
+            val_dataset, TrainingDataset | Iterable
+        ):
             raise TypeError(
-                "TrainingLoop.val_dataset must be a TrainingDataset or None; "
-                f"got {type(val_dataset).__name__}."
+                "TrainingLoop.val_dataset must be a TrainingDataset, an iterable "
+                f"of (x, y) batches, or None; got {type(val_dataset).__name__}."
+            )
+        if isinstance(val_dataset, Iterator):
+            raise ValueError(
+                f"TrainingLoop.val_dataset is a one-shot iterator "
+                f"({type(val_dataset).__name__}), which would be empty at the "
+                "second validation. Pass an iterable that starts again at each "
+                "iter(): a Grain dataset rather than its iterator, an object "
+                "whose __iter__ returns a new generator, or a TrainingDataset."
             )
         if backend not in _BACKEND_MODULES:
             raise ValueError(
@@ -446,7 +472,7 @@ class TrainingLoop(StatefulOperator):
 
         return TrainingArtifact(
             training_pipeline_yaml=training_pipeline_yaml,
-            dataset_hash=self.dataset.content_hash(),
+            dataset_hash=self._dataset_hash(),
             trained_model_hash=trained_model_hash,
             tracker_run_id=tracker_run_id,
             model_registry_uri=model_registry_uri,
@@ -455,13 +481,32 @@ class TrainingLoop(StatefulOperator):
             metadata={},
         )
 
+    def _dataset_hash(self) -> str | None:
+        """The content hash of the data the run read: training and validation.
+
+        Without a validation set it is the training set's ``content_hash()``,
+        as it always was. With one it is `hash_config` over both sets' hashes,
+        so a different validation set, which steers early stopping, the best
+        checkpoint and a sweep's ranking, gives a different hash.
+
+        Returns:
+            The hash, or ``None`` when a set has no ``content_hash()``.
+        """
+        train = _content_hash(self.dataset)
+        if self.val_dataset is None:
+            return train
+        val = _content_hash(self.val_dataset)
+        if train is None or val is None:
+            return None
+        return hash_config(train, val)
+
     # --- Config / repr -------------------------------------------------
 
     def get_config(self) -> dict[str, Any]:
         return {
             "model_op": type(self.model_op).__name__,
             "dataset": type(self.dataset).__name__,
-            "dataset_hash": self.dataset.content_hash(),
+            "dataset_hash": _content_hash(self.dataset),
             "val_dataset": (
                 type(self.val_dataset).__name__
                 if self.val_dataset is not None
@@ -481,6 +526,12 @@ class TrainingLoop(StatefulOperator):
             "sharding": repr(self.sharding) if self.sharding is not None else None,
             "seed": self.seed,
         }
+
+
+def _content_hash(data: Any) -> str | None:
+    """``data.content_hash()``, or ``None`` when ``data`` has no such method."""
+    content_hash = getattr(data, "content_hash", None)
+    return content_hash() if callable(content_hash) else None
 
 
 def _capture_deps_lock() -> str:

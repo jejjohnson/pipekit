@@ -1,8 +1,11 @@
-"""The batches every backend reads, from an indexable or a streaming dataset.
+"""The batches every backend reads, from a dataset or an iterable of batches.
 
-`BatchSource` turns a `TrainingDataset` into ``(x, y)`` batches with a shuffle
-fixed by the seed and a position that can be saved and restored. It imports
-neither JAX nor Keras, so each backend converts and places the batches itself:
+`BatchSource` turns a `TrainingDataset` into ``(x, y)`` training batches with a
+shuffle fixed by the seed and a position that can be saved and restored, and
+`eval_batches` reads a validation set in order. Data that is not a
+`TrainingDataset` is an iterable of ``(x, y)`` batches, which both read as
+given. Neither imports Keras, nor JAX
+for array samples, so each backend converts and places the batches itself:
 the Equinox backend turns them into JAX arrays on its devices, and the Keras
 backend hands them to ``fit``.
 """
@@ -14,30 +17,110 @@ from typing import Any, Literal, cast
 
 import numpy as np
 
+from pipekit_train.data._datasets import TrainingDataset, _ArrayBatches
+
+
+def is_batches(data: Any) -> bool:
+    """True when ``data`` is an iterable of batches, read as given.
+
+    Anything given as ``dataset=`` or ``val_dataset=`` that is not a
+    `TrainingDataset` is one; a `TrainingDataset` yields samples, which the
+    readers batch.
+    """
+    return not isinstance(data, TrainingDataset)
+
 
 def is_indexable(dataset: Any) -> bool:
     """True when ``dataset`` supports random access (``len`` and ``getitem``)."""
     return hasattr(dataset, "__len__") and hasattr(dataset, "__getitem__")
 
 
-def stack_pairs(samples: list[tuple[Any, Any]]) -> tuple[np.ndarray, np.ndarray]:
-    """Stack ``(x, y)`` samples into one ``(x, y)`` batch along a new leading axis."""
-    xs = np.stack([np.asarray(sample[0]) for sample in samples])
-    ys = np.stack([np.asarray(sample[1]) for sample in samples])
-    return xs, ys
+def stack_pairs(samples: list[tuple[Any, Any]]) -> tuple[Any, Any]:
+    """Stack ``(x, y)`` samples into one ``(x, y)`` batch along a new leading axis.
+
+    Each of ``x`` and ``y`` may be an array, a scalar, or any pytree of arrays
+    (a tuple, a dict, an ``eqx.Module``), stacked leaf by leaf into NumPy arrays,
+    as long as every sample has the same structure.
+    """
+    return _stack([s[0] for s in samples]), _stack([s[1] for s in samples])
+
+
+def _stack(values: list[Any]) -> Any:
+    """Stack ``values`` along a new leading axis, leaf by leaf for a pytree."""
+    first = values[0]
+    if hasattr(first, "shape") or np.isscalar(first):
+        return np.stack([np.asarray(value) for value in values])
+    import jax  # a pytree of arrays that is not one array means JAX is installed
+
+    return jax.tree.map(
+        lambda *leaves: np.stack([np.asarray(leaf) for leaf in leaves]), *values
+    )
+
+
+def eval_batches(dataset: Any, batch_size: int) -> Iterator[tuple[Any, Any]]:
+    """One pass over a validation set: its rows in order, in batches.
+
+    Every batch holds ``batch_size`` rows but the last, which holds the rest,
+    and nothing is shuffled or dropped, so a metric that is a per-batch mean,
+    weighted by each batch's size, is the mean over the whole split. A dataset
+    with a ``rows(indices)`` method and a length (`ArrayDataset`) is read with
+    one index per batch; any other is iterated and its samples stacked with
+    `stack_pairs`. An iterable of batches is read as given, and ``batch_size``
+    is not used. Each call starts a new pass.
+
+    Args:
+        dataset: The validation set: a `TrainingDataset`, or an iterable of
+            ``(x, y)`` batches that starts again at each ``iter()``.
+        batch_size: The number of rows per batch.
+
+    Yields:
+        ``(x, y)`` batches, whose leaves have a leading axis of at most
+        ``batch_size``.
+    """
+    if is_batches(dataset):
+        yield from dataset
+        return
+    rows = getattr(dataset, "rows", None)
+    if callable(rows) and is_indexable(dataset):
+        n = len(dataset)
+        for start in range(0, n, batch_size):
+            yield rows(np.arange(start, min(start + batch_size, n)))
+        return
+    batch: list[tuple[Any, Any]] = []
+    for x, y in dataset:
+        batch.append((x, y))
+        if len(batch) == batch_size:
+            yield stack_pairs(batch)
+            batch = []
+    if batch:
+        yield stack_pairs(batch)
 
 
 class BatchSource:
-    """Batches of ``(x, y)`` from a `TrainingDataset`, with a saveable position.
+    """Training batches of ``(x, y)``, with a saveable position.
 
-    An indexable dataset is read through Grain's ``MapDataset`` chain, whose
+    A dataset with a ``rows(indices)`` method (`ArrayDataset`) is read by the
+    built-in batcher, one index per batch, on a single process; any other
+    indexable dataset is read through Grain's ``MapDataset`` chain, whose
     iterator state `get_state` returns. A streaming dataset is iterated
-    directly, has no state, and restarts when it runs out. A dataset may also
-    build its own Grain iterator through a ``build_batch_iter(batch_size, seed)``
-    method, which is tried first and may return ``None`` to decline.
+    directly and restarts when it runs out. Its position is the number of
+    batches read, with the iterator's own state when the iterator has
+    ``get_state()`` and ``set_state()`` (as a Grain iterator has). `set_state`
+    restores that iterator state, or else reads the dataset again from the
+    start and skips the batches already read. Skipping is exact only for a
+    dataset that yields the same samples in the same order on every pass; one
+    that shuffles or draws afresh on each pass resumes on different batches
+    from an uninterrupted run.
+
+    An iterable of batches (anything that is not a `TrainingDataset`, such as a
+    Grain pipeline or a generator) is read as given, and resumes the same way
+    as a streaming dataset. It should yield batches without end; one that ends
+    is iterated again from its start, and one that yields nothing then raises.
+    ``batch_size``, ``seed`` and the process shard are not used for it: it is
+    built with the shard it needs.
 
     Args:
-        dataset: The `TrainingDataset` to read.
+        dataset: The `TrainingDataset` to read, or an iterable of batches.
         batch_size: The global number of samples per batch.
         seed: The shuffle seed.
         process_index: This process's index, for multi-process reading.
@@ -66,11 +149,22 @@ class BatchSource:
     ) -> None:
         self.batch_size = batch_size
         self.seed = seed
-        build = getattr(dataset, "build_batch_iter", None)
-        custom = build(batch_size, seed) if build is not None else None
-        self.kind: Literal["grain", "streaming"]
-        if custom is not None:
-            self._inner: Iterator[Any] = custom
+        self.kind: Literal["grain", "streaming", "batches"]
+        if is_batches(dataset):
+            self._stream = _Stream(dataset, None, stack)
+            self._inner: Iterator[Any] = self._stream
+            self.kind = "batches"
+        elif (
+            callable(getattr(dataset, "rows", None))
+            and is_indexable(dataset)
+            and process_count == 1
+        ):
+            if len(dataset) < batch_size:
+                raise ValueError(
+                    f"{type(dataset).__name__} has {len(dataset)} rows but "
+                    f"batch_size={batch_size}."
+                )
+            self._inner = _ArrayBatches(dataset, batch_size, seed)
             self.kind = "grain"
         elif is_indexable(dataset):
             self._inner = _grain_iter(
@@ -85,28 +179,34 @@ class BatchSource:
                     "single-process. Materialise the dataset or wrap it as an "
                     "indexable TrainingDataset."
                 )
-            self._inner = _iter_streaming(dataset, batch_size, stack)
+            self._stream = _Stream(dataset, batch_size, stack)
+            self._inner = self._stream
             self.kind = "streaming"
 
     def next_batch(self) -> tuple[Any, Any]:
         """Return the next ``(x, y)`` batch.
 
-        Grain batches are NumPy arrays, streaming batches are what ``stack``
-        returns, and a dataset's own iterator returns whatever it yields.
+        Grain batches are NumPy arrays, the built-in batcher's are the rows of
+        the dataset's arrays, streaming batches are what ``stack`` returns, and
+        an iterable of batches gives whatever it yields.
         """
         batch = next(self._inner)
         return batch[0], batch[1]
 
-    def get_state(self) -> Any | None:
-        """Return the Grain iterator's state, or ``None`` for a streaming dataset."""
+    def get_state(self) -> Any:
+        """Return the position: the batcher's state, or a stream's."""
         if self.kind == "grain":
             return cast(Any, self._inner).get_state()
-        return None
+        return self._stream.get_state()
 
     def set_state(self, state: Any) -> None:
-        """Restore the Grain iterator's state; does nothing for a streaming dataset."""
-        if self.kind == "grain" and state is not None:
+        """Restore a position from `get_state`; ``None`` leaves it unchanged."""
+        if state is None:
+            return
+        if self.kind == "grain":
             cast(Any, self._inner).set_state(state)
+        else:
+            self._stream.set_state(state)
 
 
 def _grain_iter(
@@ -159,32 +259,128 @@ def _grain_iter(
     return iter(map_ds.to_iter_dataset())
 
 
-def _iter_streaming(
-    dataset: Any,
-    batch_size: int,
-    stack: Callable[[list[tuple[Any, Any]]], tuple[Any, Any]],
-) -> Iterator[tuple[Any, Any]]:
-    """Iterate a dataset without random access, restarting when it runs out.
+class _Stream:
+    """Batches of a dataset without random access, restarting when it runs out.
+
+    The position is ``{"batches": n}``, the number of batches read, plus
+    ``"iterator"``, the iterator's own state, when the iterator that
+    ``iter(dataset)`` returns has ``get_state()`` and ``set_state()``. A pass
+    that ends inside a batch drops those samples, so every batch is full.
+
+    Args:
+        dataset: An iterable of ``(x, y)`` samples, iterable again for each pass,
+            or with ``batch_size=None`` an iterable of batches.
+        batch_size: The number of samples per batch, or ``None`` to yield the
+            items of ``dataset`` as batches.
+        stack: How the samples become one batch.
 
     Raises:
-        ValueError: If one pass over the dataset holds fewer than ``batch_size``
-            samples, which would otherwise loop forever.
+        ValueError: From `__next__`, if one pass over the dataset holds fewer
+            than ``batch_size`` samples, or an iterable of batches yields none,
+            which would otherwise loop forever.
     """
-    while True:
-        batch: list[tuple[Any, Any]] = []
-        seen = 0
-        for x, y in dataset:
-            batch.append((x, y))
-            seen += 1
-            if len(batch) == batch_size:
-                yield stack(batch)
-                batch = []
-        if seen < batch_size:
+
+    def __init__(
+        self,
+        dataset: Any,
+        batch_size: int | None,
+        stack: Callable[[list[tuple[Any, Any]]], tuple[Any, Any]],
+    ) -> None:
+        self._dataset = dataset
+        self._batch_size = batch_size
+        self._stack = stack
+        self._start(iter(dataset), 0)
+
+    def _start(self, source: Iterator[Any], read: int, *, midway: bool = False) -> None:
+        """Read from ``source``, having read ``read`` batches.
+
+        ``midway`` marks a source restored inside a pass, whose rest may hold
+        fewer than ``batch_size`` samples without the dataset being too small.
+        """
+        self._source = source
+        self._read = read
+        self._batches = self._generate(midway)
+
+    def _generate(self, midway: bool) -> Iterator[tuple[Any, Any]]:
+        while True:
+            batch: list[tuple[Any, Any]] = []
+            seen = 0
+            for item in self._source:
+                seen += 1
+                if self._batch_size is None:
+                    yield item
+                    continue
+                batch.append((item[0], item[1]))
+                if len(batch) == self._batch_size:
+                    yield self._stack(batch)
+                    batch = []
+            if self._batch_size is None:
+                if seen == 0:
+                    raise ValueError(
+                        f"The training iterable ended after {self._read} batches. "
+                        "Give one that yields batches without end, such as a "
+                        "Grain pipeline with .repeat(), or one that starts again "
+                        "at each iter()."
+                    )
+            elif seen < self._batch_size and not midway:
+                raise ValueError(
+                    f"The streaming dataset has {seen} samples per pass but "
+                    f"batch_size={self._batch_size}; no full batch can be read. "
+                    "Reduce batch_size or grow the dataset."
+                )
+            midway = False
+            self._source = iter(self._dataset)
+
+    def __iter__(self) -> _Stream:
+        return self
+
+    def __next__(self) -> tuple[Any, Any]:
+        batch = next(self._batches)
+        self._read += 1
+        return batch
+
+    def get_state(self) -> dict[str, Any]:
+        """The number of batches read, and the iterator's state if it has one."""
+        state: dict[str, Any] = {"batches": self._read}
+        if _has_state(self._source):
+            state["iterator"] = cast(Any, self._source).get_state()
+        return state
+
+    def set_state(self, state: dict[str, Any]) -> None:
+        """Move to ``state``: through the iterator's state, or by skipping.
+
+        Without an iterator state the dataset is read again from its start and
+        the first ``state["batches"]`` batches are skipped. A one-shot iterator,
+        which ``iter()`` cannot restart, skips only the batches it has not yet
+        given.
+
+        Raises:
+            ValueError: If a one-shot iterator has already given more batches
+                than ``state`` has read.
+        """
+        source = iter(self._dataset)
+        read = int(state["batches"])
+        if "iterator" in state and _has_state(source):
+            cast(Any, source).set_state(state["iterator"])
+            self._start(source, read, midway=True)
+            return
+        if source is not self._source:
+            self._start(source, 0)
+        elif read < self._read:
             raise ValueError(
-                f"The streaming dataset has {seen} samples per pass but "
-                f"batch_size={batch_size}; no full batch can be read. Reduce "
-                "batch_size or grow the dataset."
+                f"Cannot move a one-shot iterator back from batch {self._read} "
+                f"to batch {read}; give an iterable that starts again at each "
+                "iter(), or an iterator with get_state() and set_state()."
             )
+        for _ in range(read - self._read):
+            next(self)
+
+
+def _has_state(iterator: Any) -> bool:
+    """True when ``iterator`` saves and restores its own position."""
+    return callable(getattr(iterator, "get_state", None)) and callable(
+        getattr(iterator, "set_state", None)
+    )
 
 
 def _jsonify_grain_state(state: Any) -> Any:
