@@ -13,7 +13,13 @@ if importlib.util.find_spec("keras") is None:
     pytest.skip("needs the [keras] extra", allow_module_level=True)
 pytest.importorskip("orbax.checkpoint")
 
-from pipekit_train import MSE, Checkpoint, TrainingDataset, TrainingLoop
+from pipekit_train import (
+    MSE,
+    Checkpoint,
+    IterableDataset,
+    TrainingDataset,
+    TrainingLoop,
+)
 from pipekit_train.backends.keras import KerasModelOp, import_keras
 
 
@@ -149,3 +155,73 @@ def test_an_equinox_model_resumes_too(tmp_path) -> None:
     resumed = run(150, str(tmp_path))
     for a, b in zip(uninterrupted, resumed, strict=True):
         np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+
+
+class _Positioned:
+    """An iterator over samples that saves and restores its own position."""
+
+    def __init__(self, pairs: list[Any], log: list[str]) -> None:
+        self.pairs = pairs
+        self.i = 0
+        self.log = log
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i >= len(self.pairs):
+            raise StopIteration
+        self.i += 1
+        return self.pairs[self.i - 1]
+
+    def get_state(self) -> dict[str, int]:
+        return {"i": self.i}
+
+    def set_state(self, state: dict[str, int]) -> None:
+        self.log.append(f"restore {state['i']}")
+        self.i = state["i"]
+
+
+class _PositionedStream(IterableDataset):
+    """A stream whose iterator has get_state and set_state."""
+
+    def __init__(self, pairs: list[Any]) -> None:
+        super().__init__(source=pairs, content_hash="positioned")
+        self.log: list[str] = []
+
+    def __iter__(self):
+        return _Positioned(list(self.source), self.log)
+
+
+@pytest.mark.parametrize("kind", ["skipped", "restored"])
+def test_a_streaming_run_resumes_to_the_uninterrupted_weights(tmp_path, kind) -> None:
+    """10 steps at once, or 5, a checkpoint, and 5 more: the same weights."""
+    data = _Pairs(50)
+    pairs = list(zip(data.x, data.y, strict=True))
+
+    def run(max_steps: int, directory: str | None, seed: int = 0) -> Any:
+        dataset = (
+            _PositionedStream(pairs)
+            if kind == "restored"
+            else IterableDataset(source=pairs, content_hash="stream-50")
+        )
+        model = _model(seed)
+        TrainingLoop(
+            model_op=KerasModelOp(model),
+            dataset=dataset,
+            loss=MSE(),
+            optimizer_config={"name": "adam", "lr": 1e-2},
+            max_steps=max_steps,
+            eval_every_n_steps=5,
+            batch_size=8,  # 6 batches a pass: steps 7 to 10 are on the second
+            backend="keras",
+            checkpoint_dir=directory,
+        ).run()
+        return model, dataset
+
+    uninterrupted, _ = run(10, None)
+    run(5, str(tmp_path))
+    resumed, dataset = run(10, str(tmp_path), seed=5)
+    _assert_same_weights(resumed, uninterrupted)
+    if kind == "restored":
+        assert dataset.log == ["restore 40"]

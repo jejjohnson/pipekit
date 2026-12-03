@@ -328,6 +328,31 @@ def test_training_loop_build_artifact_returns_training_artifact():
     assert artifact.backend_info == {"backend": "equinox"}
 
 
+def _artifact_hash(val_dataset: Any) -> str | None:
+    loop = TrainingLoop(
+        model_op=_ScaleModel(),
+        dataset=_toy_dataset(),
+        val_dataset=val_dataset,
+        loss=MSE(),
+        max_steps=10,
+    )
+    artifact = loop._build_artifact(_ScaleModel(), {"backend": "equinox"})
+    return artifact.dataset_hash
+
+
+def test_dataset_hash_covers_the_validation_set():
+    """Two runs that differ only in their validation set get different hashes."""
+    first = _artifact_hash(_toy_dataset(n=3))
+    second = _artifact_hash(_toy_dataset(n=5))
+    assert first != second
+    assert first != _artifact_hash(None)
+
+
+def test_dataset_hash_without_validation_is_the_training_hash():
+    """Without a validation set the hash is the one `main` recorded."""
+    assert _artifact_hash(None) == _toy_dataset().content_hash()
+
+
 def test_training_loop_forbid_in_yaml():
     """TrainingLoop carries closures (model_op, dataset, callbacks) so
     is marked forbid_in_yaml = True."""

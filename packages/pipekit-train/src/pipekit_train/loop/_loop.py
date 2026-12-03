@@ -23,7 +23,7 @@ from pipekit_experiment.artifacts import TrainingArtifact
 from pipekit_ops import CarryState, Operator, StatefulOperator, dumps
 from pipekit_ops.saving import pipeline_hash
 
-from pipekit_train.data._datasets import TrainingDataset
+from pipekit_train.data._datasets import TrainingDataset, hash_config
 from pipekit_train.loop._writer import MetricWriter
 from pipekit_train.losses._losses import Loss
 
@@ -446,7 +446,7 @@ class TrainingLoop(StatefulOperator):
 
         return TrainingArtifact(
             training_pipeline_yaml=training_pipeline_yaml,
-            dataset_hash=self.dataset.content_hash(),
+            dataset_hash=self._dataset_hash(),
             trained_model_hash=trained_model_hash,
             tracker_run_id=tracker_run_id,
             model_registry_uri=model_registry_uri,
@@ -454,6 +454,25 @@ class TrainingLoop(StatefulOperator):
             deps_lock=_capture_deps_lock(),
             metadata={},
         )
+
+    def _dataset_hash(self) -> str | None:
+        """The content hash of the data the run read: training and validation.
+
+        Without a validation set it is the training set's ``content_hash()``,
+        as it always was. With one it is `hash_config` over both sets' hashes,
+        so a different validation set, which steers early stopping, the best
+        checkpoint and a sweep's ranking, gives a different hash.
+
+        Returns:
+            The hash, or ``None`` when a set has no ``content_hash()``.
+        """
+        train = _content_hash(self.dataset)
+        if self.val_dataset is None:
+            return train
+        val = _content_hash(self.val_dataset)
+        if train is None or val is None:
+            return None
+        return hash_config(train, val)
 
     # --- Config / repr -------------------------------------------------
 
@@ -481,6 +500,12 @@ class TrainingLoop(StatefulOperator):
             "sharding": repr(self.sharding) if self.sharding is not None else None,
             "seed": self.seed,
         }
+
+
+def _content_hash(data: Any) -> str | None:
+    """``data.content_hash()``, or ``None`` when ``data`` has no such method."""
+    content_hash = getattr(data, "content_hash", None)
+    return content_hash() if callable(content_hash) else None
 
 
 def _capture_deps_lock() -> str:

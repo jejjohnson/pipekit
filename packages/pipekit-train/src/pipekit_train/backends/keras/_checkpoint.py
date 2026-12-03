@@ -155,7 +155,7 @@ def restore(mngr: Any, model: Any) -> tuple[int, Any] | None:
 
     Returns:
         ``(step, data_state)``, or ``None`` when there is no checkpoint.
-        ``data_state`` is ``None`` for a streaming dataset.
+        ``data_state`` is ``None`` for a checkpoint saved without a position.
     """
     import orbax.checkpoint as ocp  # ty: ignore[unresolved-import]
 
