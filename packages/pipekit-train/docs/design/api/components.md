@@ -148,48 +148,35 @@ Per-eval metrics flow through `on_eval_end → tracker.log_metrics`
 `on_train_end` calls `tracker.end_run` and the resulting
 `tracker_run_id` is stamped into `TrainingArtifact.tracker_run_id`.
 
-This callback is the **only** point at which pipekit-train imports
-`pipekit_experiment`. Users without `[experiment]` extras can omit
-this callback and use a plain `MetricWriter` instead.
+A run without a tracker can omit this callback and use a plain
+`MetricWriter` instead.
 
 ---
 
 ## `MetricWriter` Protocol
 
+The protocol lives in `pipekit_experiment.protocols`, beside
+`ExperimentTracker`, so that one writer serves this loop and
+sesmax-experiment's run record (pipekit#340). `pipekit_train.MetricWriter`
+is the same object, re-exported.
+
 ```python
 @runtime_checkable
 class MetricWriter(Protocol):
-    """Where per-step metrics go when no tracker is attached.
+    """Where the numbers of a loop's steps go: a file, a tracker, a list.
 
-    Implementations: JSONL, in-memory list, W&B, TensorBoard.
-    The trainer calls write() per logged step.
+    The loop calls write() per logged step and close() once at the end.
+    The line format, non-finite numbers and flushing are each writer's.
     """
 
-    def write(self, step: int, metrics: dict[str, float]) -> None: ...
+    def write(self, step: int, metrics: Mapping[str, float]) -> None: ...
     def close(self) -> None: ...
 ```
 
 ### `JSONLWriter`
 
-```python
-@dataclass
-class JSONLWriter:
-    """Append-only JSON Lines metric writer.
+`JSONLWriter` lives in `pipekit_experiment.writers`, beside the `MetricWriter` protocol, and `pipekit_train` re-exports it. It takes `path`, `flush_every` (default 100), `fsync_on_flush`, `layout` (`"nested"` or `"flat"`), `nonfinite` (`"literal"` or `"null"`) and `timestamp`; the defaults write the per-line schema `{"step": int, "metrics": dict[str, float], "timestamp": iso8601}`. `FanoutWriter` in the same module hands each step to several writers.
 
-    Args:
-        path: Output file path. Created if missing.
-        flush_every: How many writes between fsync() calls.
-    """
-
-    path: str
-    flush_every: int = 100
-
-    def write(self, step: int, metrics: dict[str, float]) -> None: ...
-    def close(self) -> None: ...
-```
-
-The default writer. No external dependency. Per-line schema:
-`{"step": int, "metrics": dict[str, float], "timestamp": iso8601}`.
 A W&B adapter is ten lines (see `examples/integration.md`).
 
 ---

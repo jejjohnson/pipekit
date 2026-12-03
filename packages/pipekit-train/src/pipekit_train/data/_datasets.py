@@ -781,7 +781,7 @@ class CachedDataset(TrainingDataset):
             return f"{base}/{h}"
         return os.path.join(self.cache_dir, h)
 
-    def _open_zarr_root(self, mode: str) -> Any:
+    def _open_zarr_root(self, mode: Literal["r", "w"]) -> Any:
         """Open the zarr root for the cache, picking the right store.
 
         Local paths use zarr's default open (which auto-picks
@@ -791,6 +791,7 @@ class CachedDataset(TrainingDataset):
         lazily by zarr/fsspec if the driver isn't installed.
         """
         import zarr  # ty: ignore[unresolved-import]
+        import zarr.storage  # ty: ignore[unresolved-import]
 
         path = self._cache_path()
         if self._is_fsspec_uri(self.cache_dir):

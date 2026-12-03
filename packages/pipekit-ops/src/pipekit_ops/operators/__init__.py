@@ -1,8 +1,9 @@
 """The ready-made operators.
 
 Blocks (`Identity`, `Const`, `Lambda`, `Sink`), dict plumbing (`Get` … `ValMap`),
-iterables (`Filter` … `SortBy`), `Fanout`, control flow (`Branch`, `Switch`, `Try`,
-`Coalesce`, `Retry`), flow limits (`Timeout`, `RateLimit`, `Until`), caching (`Cache`,
+iterables (`Filter` … `SortBy`), `Fanout`, control flow (`Branch`, `When`, `Switch`,
+`Try`, `Coalesce`, `Retry`), flow limits (`Timeout`, `RateLimit`, `Until`), schedules
+(`EveryN`, `EveryWallSeconds`, `EveryInterval`, `AnyOf`, `AllOf`), caching (`Cache`,
 `Memoize`) and quality control (`Quarantine` and the `Assert*` checks).
 """
 
@@ -27,6 +28,7 @@ from pipekit_ops.operators._control import (
     Retry,
     Switch,
     Try,
+    When,
 )
 from pipekit_ops.operators._dicts import (
     Assoc,
@@ -54,6 +56,13 @@ from pipekit_ops.operators._qc import (
     QCError,
     Quarantine,
 )
+from pipekit_ops.operators._schedules import (
+    AllOf,
+    AnyOf,
+    EveryInterval,
+    EveryN,
+    EveryWallSeconds,
+)
 from pipekit_ops.operators._seq import (
     Concat,
     Count,
@@ -72,6 +81,8 @@ from pipekit_ops.operators._seq import (
 
 
 __all__ = [
+    "AllOf",
+    "AnyOf",
     "AssertCallable",
     "AssertDType",
     "AssertHasAttribute",
@@ -87,6 +98,9 @@ __all__ = [
     "Count",
     "CountBy",
     "Dissoc",
+    "EveryInterval",
+    "EveryN",
+    "EveryWallSeconds",
     "Fanout",
     "Filter",
     "Get",
@@ -116,5 +130,6 @@ __all__ = [
     "Until",
     "UpdateIn",
     "ValMap",
+    "When",
     "Zip",
 ]

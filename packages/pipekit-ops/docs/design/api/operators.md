@@ -7,7 +7,7 @@ version: 0.1.0
 
 The groups other than execution, in the order of [README.md](README.md).
 Each section says what was wrong before this design (at `903b0c3`), what the operators do, and how the Sentinel-2 job uses them.
-Every operator on this page has shipped, in phases P1 to P5 of [../roadmap.md](../roadmap.md); where the build departed from the design, an "As built" note says so.
+Every operator in sections 1 to 5 has shipped, in phases P1 to P5 of [../roadmap.md](../roadmap.md); those in sections 6 and 7 are built in phases P7 and P8 and not yet released. Where the build departed from the design, an "As built" note says so.
 
 ## 1. Dict plumbing
 
@@ -157,6 +157,8 @@ If $i$ reaches `max_iter` first, it raises `RuntimeError` (`on_max="raise"`) or 
 `max_iter` is required, so a pipeline cannot loop forever.
 As built, if `pred` holds on $x_m$, `Until` returns it instead of raising, and `max_iter=0` only checks the input.
 
+As built in phase P8 (#382), a `Stop` raised by `op` or `pred` ends the loop: `Until` records it as `until.stop` and returns its carrier, and resets `until.stop` to `None` at the start of each call (section 7).
+
 It is the stateless sibling of `pipekit_cycle.Recurrence(step_op, condition_op, max_iters)` (`packages/pipekit-cycle/src/pipekit_cycle/cycle.py`), which threads a carry state and lives in pipekit-cycle.
 In the running example, `Until(NextPage(), IsLastPage(), max_iter=50)` walks STAC search pages; toolz has no name for it (`iterate` is the infinite version).
 
@@ -291,4 +293,60 @@ check_dims = pk.AssertSignature("band y x", dtype="uint16")
 note = pk.Log("read {n}: {signature}", level="DEBUG")
 # today (pipekit-ops)
 screen = check_dims | check_valid | note
+```
+
+## 6. Schedules and When
+
+Built in phase P7 (#381), in `packages/pipekit-ops/src/pipekit_ops/operators/_schedules.py` and `_control.py`.
+A schedule is a predicate operator that says whether a step is due on this call, so "every 20 chunks or every 30 minutes" is one saved operator instead of a closure.
+
+- `EveryN(n)` is due on calls $n, 2n, 3n, \dots$, counting from 1.
+- `EveryWallSeconds(seconds, clock=time.monotonic)` is due on the first call at least `seconds` after it was made or was last due.
+- `EveryInterval(interval, key, origin=0.0)` reads a number $t$ with the operator `key` and is due on the call in which $c(t) = \lfloor (t - t_0)(1 + 10^{-9}) / \Delta \rfloor$ grows, where $\Delta$ is `interval` and $t_0$ is `origin`; a call that jumps over several multiples is due once.
+- `AnyOf(*preds)` and `AllOf(*preds)` call every child on every call, without short-circuiting, so a counting child keeps its count; `|` is already the pipe, so they stand in for "or" and "and".
+- `When(pred, if_true, if_false=Identity())` runs `if_true` when the operator `pred` is truthy and `if_false` otherwise.
+
+A schedule's count, last time or last key value is not in its config, so a loaded copy starts from zero; `EveryWallSeconds` leaves its `clock` out too, and a loaded copy reads `time.monotonic`.
+`When` is `Branch` with an operator predicate: it is not flagged `forbid_in_yaml`, so it round-trips, while `Branch` and `Switch` keep their callables and their hashes.
+A bare `lambda` as a key, a child or `When`'s predicate is refused with a `TypeError` that names `Lambda`.
+
+```python
+# Shapes: one carrier per chunk of a run
+# today (pipekit-ops)
+checkpoint_due = pk.AnyOf(pk.EveryN(20), pk.EveryWallSeconds(1800.0))
+# today (pipekit-ops)
+daily = pk.EveryInterval(86_400.0, key=pk.GetIn(["info", "t1"]))
+# user
+write = WriteCheckpoint()
+# today (pipekit-ops)
+stage = pk.When(checkpoint_due, write)
+```
+
+## 7. Stop
+
+Built in phase P8 (#382), in `packages/pipekit-ops/src/pipekit_ops/core/_stop.py`, and exported from `pipekit_ops.core` and `pipekit_ops`.
+`Stop(reason, carrier=None, *, resumable=False, complete=False)` is the exception an operator raises to end the loop around it and hand back where it was.
+`reason` says why, for a log or a run record, and `carrier` is the carrier at the point of the stop, which the loop returns.
+
+The two flags are the ones a run record needs, and neither means the state diverged:
+
+- `resumable` means the state is good and the run may be continued from it, for example when a wall-clock budget ran out or the scheduler sent `SIGTERM`.
+- `complete` means the run has reached what it was for and ends early, for example when a spin-up reached a steady state.
+
+`Stop` subclasses `BaseException`, as `KeyboardInterrupt` does, so it passes through `Map`'s per-item handler and through `Try`, `Retry`, `Coalesce` and `Timeout` unchanged; only `on=(Stop,)` or `on=(BaseException,)` catches it.
+It pickles with its flags.
+`Until` honours it (section 3); `Cycle` and `Recurrence` in pipekit-cycle will in #383.
+
+```python
+# Shapes: one carrier per step
+# user
+def step(x):
+    if x > 100:
+        raise pk.Stop("past 100", x, resumable=True)
+    return 2 * x
+
+# today (pipekit-ops)
+loop = pk.Until(pk.Lambda(step), pk.Lambda(lambda x: False), max_iter=50)
+# 1 → 128, and loop.stop.reason == "past 100"
+x = loop(1)
 ```

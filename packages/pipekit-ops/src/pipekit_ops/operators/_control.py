@@ -8,6 +8,8 @@ through the same `Tap` / `Snapshot` / `ShapeTrace` machinery as any
 other step.
 
 - `Branch(predicate, if_true, if_false=Identity())` — binary conditional.
+- `When(pred, if_true, if_false=Identity())` — `Branch` on an `Operator`
+  predicate, such as a schedule; it round-trips.
 - `Switch(key, cases, default=Identity())` — multi-way dispatch on ``key(x)``.
 - `Try(primary, fallback, on)` — direct map from ``toolz.excepts``.
 - `Coalesce(sources, is_ok)` — first source whose output passes ``is_ok`` wins.
@@ -38,6 +40,7 @@ from pipekit_ops.core._operator import (
     require_operator,
 )
 from pipekit_ops.operators._blocks import Identity
+from pipekit_ops.operators._dicts import require_child
 from pipekit_ops.operators._flow import require_sync
 
 
@@ -96,6 +99,80 @@ class Branch(Operator):
         return (
             f"Branch(predicate={callable_name(self.predicate)}, "
             f"if_true={self.if_true!r}, if_false={self.if_false!r})"
+        )
+
+
+class When(Operator):
+    """Binary conditional on an `Operator` predicate; it round-trips.
+
+    y = if_true(x) if pred(x) is truthy, else if_false(x).
+
+    `Branch` with a predicate that is an `Operator`, such as a schedule
+    (`EveryN`, `AnyOf`, …) or a ``Get("ok")``. Every field is an operator,
+    so `When` is not flagged ``forbid_in_yaml`` and a pipeline holding one
+    saves and loads; `Branch` keeps taking a bare callable.
+
+    Args:
+        pred: The predicate `Operator`, called once per call.
+        if_true: `Operator` applied when ``pred(x)`` is truthy.
+        if_false: `Operator` applied when ``pred(x)`` is falsy. Defaults to
+            `Identity`, so the carrier flows through unchanged.
+
+    Raises:
+        TypeError: ``pred``, ``if_true`` or ``if_false`` is not an
+            `Operator` (a bare callable ``pred`` is pointed to `Lambda`),
+            or its ``_apply`` is async.
+
+    Examples:
+        >>> from pipekit_ops import Const, EveryN, When, dumps, loads
+        >>> stage = When(EveryN(2), Const("checkpoint"))
+        >>> [stage(i) for i in range(4)]
+        [0, 'checkpoint', 2, 'checkpoint']
+        >>> type(loads(dumps(stage))).__name__
+        'When'
+    """
+
+    __config_mixin_auto__ = False
+
+    def __init__(
+        self, pred: Operator, if_true: Operator, if_false: Operator | None = None
+    ) -> None:
+        require_child(pred, "When", "pred")
+        require_operator(if_true, "When", "if_true")
+        if if_false is not None:
+            require_operator(if_false, "When", "if_false")
+        # an async child returns a coroutine, which is always truthy (O15)
+        for field, child in (
+            ("pred", pred),
+            ("if_true", if_true),
+            ("if_false", if_false),
+        ):
+            if child is not None:
+                require_sync(child, "When", field)
+        self.pred = pred
+        self.if_true = if_true
+        self.if_false = if_false if if_false is not None else Identity()
+
+    def _apply(self, x: Any) -> Any:
+        return self.if_true(x) if self.pred(x) else self.if_false(x)
+
+    def get_config(self) -> dict[str, Any]:
+        return {
+            "pred": nested_config(self.pred),
+            "if_true": nested_config(self.if_true),
+            "if_false": nested_config(self.if_false),
+        }
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The signature both branches agree on (else ``None``)."""
+        return common_signature(
+            self.if_true.compute_output_signature(input_signature),
+            self.if_false.compute_output_signature(input_signature),
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"When({self.pred!r}, if_true={self.if_true!r}, if_false={self.if_false!r})"
         )
 
 

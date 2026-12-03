@@ -1,10 +1,12 @@
-"""Two protocols — `ExperimentTracker` and `ModelRegistry`.
+"""Three protocols — `ExperimentTracker`, `MetricWriter` and `ModelRegistry`.
 
 The seam between pipekit pipelines and external orchestration tools.
 Adapters (MLflow, W&B, DVC, Hydra, Metaflow) satisfy these protocols
 structurally — no inheritance from pipekit-experiment is required.
+`MetricWriter` is the one sink for the numbers of a loop's steps, used by
+pipekit-train's `TrainingLoop` and by sesmax-experiment's run record.
 
-Both protocols are runtime-checkable.
+All three protocols are runtime-checkable.
 
 See master plan Report 12, section 2.2.
 """
@@ -12,6 +14,7 @@ See master plan Report 12, section 2.2.
 from __future__ import annotations
 
 import builtins
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 
@@ -44,6 +47,29 @@ class ExperimentTracker(Protocol):
 
     def end_run(self, run: Run, status: str) -> None:
         """Close ``run`` with a final ``status`` (e.g. ``"ok"``/``"failed"``)."""
+        ...
+
+
+@runtime_checkable
+class MetricWriter(Protocol):
+    """Where the numbers of a loop's steps go: a file, a tracker, a list.
+
+    A loop calls ``write`` once per logged step and ``close`` once when it
+    ends. The protocol says only where the numbers go: the format of a line,
+    what a number that is not finite becomes, and when buffered numbers reach
+    their destination are each writer's to choose and document. A writer that
+    must be readable while the loop runs flushes in ``write``.
+
+    Implementations: ``pipekit_train.JSONLWriter``, a capturing list in tests,
+    and adapters over an `ExperimentTracker` or any tool's own client.
+    """
+
+    def write(self, step: int, metrics: Mapping[str, float]) -> None:
+        """Take the scalar ``metrics`` of global ``step``."""
+        ...
+
+    def close(self) -> None:
+        """Release the destination; nothing more will be written."""
         ...
 
 
