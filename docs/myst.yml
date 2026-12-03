@@ -195,6 +195,10 @@ project:
               title: BlackJAX adapter
             - file: design-train/keras_adapter.md
               title: Keras adapter
+            - file: design-train/training_data.md
+              title: Training data
+            - file: design-train/model_leaves.md
+              title: Model leaves and the best model
             - title: Examples
               children:
                 - file: design-train/examples/README.md

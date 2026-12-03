@@ -35,18 +35,28 @@ class EquinoxModelOp(Operator):
 
     Args:
         module: An ``eqx.Module``.
+        trainable: The leaves the optimiser sees, as an Equinox filter spec:
+            a function on leaves, or a pytree of booleans that is a prefix of
+            ``module`` (ADR D25). The default trains the floating-point
+            arrays and leaves key and integer arrays alone. To freeze leaves
+            wrapped in ``paramax.NonTrainable``, pass
+            ``jax.tree.map(eqx.is_inexact_array, module, is_leaf=lambda x:
+            isinstance(x, paramax.NonTrainable))``.
     """
 
     forbid_in_yaml: ClassVar[bool] = True
     __config_mixin_auto__ = False
 
-    def __init__(self, module: eqx.Module) -> None:
+    def __init__(
+        self, module: eqx.Module, trainable: Any = eqx.is_inexact_array
+    ) -> None:
         if not isinstance(module, eqx.Module):
             raise TypeError(
                 "EquinoxModelOp.module must be an eqx.Module; got "
                 f"{type(module).__name__}."
             )
         self.module = module
+        self.trainable = trainable
 
     def _apply(self, x: Any) -> Any:
         # eqx.Module is callable (instance method __call__), but ty
@@ -81,6 +91,18 @@ def unwrap_module(model_op: Any) -> eqx.Module | None:
         return model_op
     module = getattr(model_op, "module", None)
     return module if isinstance(module, eqx.Module) else None
+
+
+def trainable_filter(model_op: Any) -> Any:
+    """Return the filter spec of the leaves ``model_op``'s optimiser trains.
+
+    The operator's ``trainable`` (`EquinoxModelOp`), else
+    ``eqx.is_inexact_array``: an operator that is itself a module, such as a
+    ``pipekit_jax.JaxOperator``, trains its floating-point arrays (ADR D25).
+    """
+    if isinstance(model_op, eqx.Module):
+        return eqx.is_inexact_array
+    return getattr(model_op, "trainable", eqx.is_inexact_array)
 
 
 def rewrap_module(model_op: Any, trained: eqx.Module) -> Operator:
