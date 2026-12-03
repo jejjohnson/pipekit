@@ -78,15 +78,12 @@ class _BatchSource:
             xs, ys = jax.tree.map(place, xs), jax.tree.map(place, ys)
         return xs, ys
 
-    def get_state(self) -> Any | None:
-        """Return the inner iterator's state, or ``None`` for streaming."""
+    def get_state(self) -> Any:
+        """Return the shared source's position (see `BatchSource.get_state`)."""
         return self._source.get_state()
 
     def set_state(self, state: Any) -> None:
-        """Restore the inner iterator's state.
-
-        No-op for streaming iterators (which have no notion of state).
-        """
+        """Restore a position from `get_state` (see `BatchSource.set_state`)."""
         self._source.set_state(state)
 
 
