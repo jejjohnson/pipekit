@@ -68,7 +68,7 @@ check-env-%:
 # ---------------------------------------------------------------------------
 # Phony declarations
 # ---------------------------------------------------------------------------
-.PHONY: help install lint format typecheck test test-cov \
+.PHONY: help install lint format typecheck typecheck-extras test test-cov \
         precommit build clean version docs docs-check docs-api docs-serve \
         gh-labels gh-sub gh-block gh-show
 
@@ -130,6 +130,13 @@ typecheck: ## 🔬 Type-check with ty (all workspace packages)
 	@printf "$(YELLOW)>>> Running type checks...$(RESET)\n"
 	uv run --group typecheck ty check $(PKGROOTS)
 	@printf "$(GREEN)>>> ✅ Type check passed!$(RESET)\n"
+
+# The `# ty: ignore[unresolved-import]` comments on the optional imports are
+# needed without the extras and unused with them, so this run drops that rule.
+typecheck-extras: ## 🔬 Type-check with the train extras installed
+	@printf "$(YELLOW)>>> Running type checks with train-extras...$(RESET)\n"
+	uv run --group typecheck --group train-extras ty check --ignore unused-ignore-comment $(PKGROOTS)
+	@printf "$(GREEN)>>> ✅ Type check with train-extras passed!$(RESET)\n"
 
 # ===========================================================================
 ##@ Testing

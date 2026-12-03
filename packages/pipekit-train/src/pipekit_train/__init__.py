@@ -109,4 +109,4 @@ record_moves(
     "pipekit_train.writer",
 )
 
-__version__ = "0.3.3"  # x-release-please-version
+__version__ = "0.3.4"  # x-release-please-version

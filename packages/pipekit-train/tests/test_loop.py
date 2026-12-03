@@ -20,7 +20,6 @@ from pipekit_train import (
     TrainingLoop,
     ValidationStep,
 )
-from pipekit_train.loop._loop import _LocalArtifact
 
 
 # --- Helpers --------------------------------------------------------------
@@ -310,43 +309,23 @@ def test_training_loop_get_config_surfaces_key_fields():
     assert config["backend"] == "equinox"
 
 
-def test_training_loop_build_artifact_falls_back_to_local_artifact_when_no_extra():
-    """Without pipekit-experiment[experiment] extra, the artifact is _LocalArtifact."""
+def test_training_loop_build_artifact_returns_training_artifact():
+    """`_build_artifact` returns a `pipekit_experiment.TrainingArtifact`."""
+    from pipekit_experiment import TrainingArtifact
+
     loop = TrainingLoop(
         model_op=_ScaleModel(),
         dataset=_toy_dataset(),
         loss=MSE(),
         max_steps=10,
     )
-    # We don't want to actually run training here — call the build path directly.
     artifact = loop._build_artifact(
         trained_model_op=_ScaleModel(),
         backend_info={"backend": "equinox"},
     )
-    # The artifact may be pipekit_experiment.TrainingArtifact OR _LocalArtifact;
-    # either is fine. The contract is the field names match.
-    assert hasattr(artifact, "training_pipeline_yaml")
-    assert hasattr(artifact, "dataset_hash")
-    assert hasattr(artifact, "trained_model_hash")
-    assert hasattr(artifact, "backend_info")
+    assert isinstance(artifact, TrainingArtifact)
     assert artifact.dataset_hash == loop.dataset.content_hash()
     assert artifact.backend_info == {"backend": "equinox"}
-
-
-def test_local_artifact_to_dict_round_trips():
-    art = _LocalArtifact(
-        training_pipeline_yaml="...",
-        dataset_hash="abc",
-        trained_model_hash="def",
-        tracker_run_id="mlflow://r/123",
-        model_registry_uri="registry://def",
-        backend_info={"backend": "equinox"},
-        deps_lock="",
-        metadata={},
-    )
-    d = art.to_dict()
-    assert d["dataset_hash"] == "abc"
-    assert d["trained_model_hash"] == "def"
 
 
 def test_training_loop_forbid_in_yaml():

@@ -21,6 +21,7 @@ from typing import Any, ClassVar
 
 from pipekit_ops.carriers._tracing import is_traced
 from pipekit_ops.core._operator import Operator, nested_config, require_operator
+from pipekit_ops.core._stop import Stop
 
 
 __all__ = ["RateLimit", "Timeout", "Until"]
@@ -357,6 +358,10 @@ class Until(Operator):
     carry state. ``max_iter`` is required, so a pipeline cannot loop
     forever.
 
+    A `Stop` raised by ``op`` or ``pred`` ends the loop: `Until` records it
+    as ``self.stop`` and returns its carrier. ``self.stop`` is reset to
+    ``None`` at the start of each call, so it describes the last call only.
+
     Args:
         op: The step f.
         pred: The stopping test, an `Operator` returning a truthy value.
@@ -392,6 +397,17 @@ class Until(Operator):
         Traceback (most recent call last):
         ...
         RuntimeError: Until: pred still false after max_iter=2 calls of Lambda
+
+        A step that raises `Stop` ends the loop and hands back its carrier:
+
+        >>> from pipekit_ops import Stop
+        >>> def capped(x):
+        ...     if x >= 8:
+        ...         raise Stop("cap reached", x, complete=True)
+        ...     return 2 * x
+        >>> loop = Until(Lambda(capped), past_ten, max_iter=10)
+        >>> loop(1), loop.stop.reason
+        (8, 'cap reached')
     """
 
     __config_mixin_auto__ = False
@@ -409,8 +425,18 @@ class Until(Operator):
         self.pred = pred
         self.max_iter = max_iter
         self.on_max = on_max
+        self.stop: Stop | None = None
 
     def _apply(self, x: Any) -> Any:
+        self.stop = None
+        try:
+            return self._loop(x)
+        except Stop as stop:
+            self.stop = stop
+            return stop.carrier
+
+    def _loop(self, x: Any) -> Any:
+        """Iterate ``op`` until ``pred`` holds; the loop of the algorithm above."""
         value = x
         n_calls = 0
         while not self.pred(value):

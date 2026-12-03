@@ -347,8 +347,8 @@ class Checkpoint(Operator):
         if model is None:
             return
         # `registry.store` is the pipekit_experiment.ModelRegistry protocol.
-        # We don't import pipekit_experiment to keep this dependency
-        # optional (`pipekit-train[experiment]`); duck-type instead.
+        # Duck-type the registry: any object with `.store` is accepted,
+        # so callers need not subclass the protocol.
         if not hasattr(self.registry, "store"):
             raise TypeError(
                 "Checkpoint.registry must satisfy pipekit_experiment."
