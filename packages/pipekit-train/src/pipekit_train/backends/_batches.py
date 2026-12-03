@@ -1,8 +1,9 @@
 """The batches every backend reads, from an indexable or a streaming dataset.
 
-`BatchSource` turns a `TrainingDataset` into ``(x, y)`` batches with a shuffle
-fixed by the seed and a position that can be saved and restored. It imports
-neither JAX nor Keras, so each backend converts and places the batches itself:
+`BatchSource` turns a `TrainingDataset` into ``(x, y)`` training batches with a
+shuffle fixed by the seed and a position that can be saved and restored, and
+`eval_batches` reads a validation set in order. Neither imports Keras, nor JAX
+for array samples, so each backend converts and places the batches itself:
 the Equinox backend turns them into JAX arrays on its devices, and the Keras
 backend hands them to ``fit``.
 """
@@ -20,11 +21,61 @@ def is_indexable(dataset: Any) -> bool:
     return hasattr(dataset, "__len__") and hasattr(dataset, "__getitem__")
 
 
-def stack_pairs(samples: list[tuple[Any, Any]]) -> tuple[np.ndarray, np.ndarray]:
-    """Stack ``(x, y)`` samples into one ``(x, y)`` batch along a new leading axis."""
-    xs = np.stack([np.asarray(sample[0]) for sample in samples])
-    ys = np.stack([np.asarray(sample[1]) for sample in samples])
-    return xs, ys
+def stack_pairs(samples: list[tuple[Any, Any]]) -> tuple[Any, Any]:
+    """Stack ``(x, y)`` samples into one ``(x, y)`` batch along a new leading axis.
+
+    Each of ``x`` and ``y`` may be an array, a scalar, or any pytree of arrays
+    (a tuple, a dict, an ``eqx.Module``), stacked leaf by leaf into NumPy arrays,
+    as long as every sample has the same structure.
+    """
+    return _stack([s[0] for s in samples]), _stack([s[1] for s in samples])
+
+
+def _stack(values: list[Any]) -> Any:
+    """Stack ``values`` along a new leading axis, leaf by leaf for a pytree."""
+    first = values[0]
+    if hasattr(first, "shape") or np.isscalar(first):
+        return np.stack([np.asarray(value) for value in values])
+    import jax  # a pytree of arrays that is not one array means JAX is installed
+
+    return jax.tree.map(
+        lambda *leaves: np.stack([np.asarray(leaf) for leaf in leaves]), *values
+    )
+
+
+def eval_batches(dataset: Any, batch_size: int) -> Iterator[tuple[Any, Any]]:
+    """One pass over a validation set: its rows in order, in batches.
+
+    Every batch holds ``batch_size`` rows but the last, which holds the rest,
+    and nothing is shuffled or dropped, so a metric that is a per-batch mean,
+    weighted by each batch's size, is the mean over the whole split. A dataset
+    with a ``rows(indices)`` method and a length (`ArrayDataset`) is read with
+    one index per batch; any other is iterated and its samples stacked with
+    `stack_pairs`. Each call starts a new pass.
+
+    Args:
+        dataset: The validation set: a `TrainingDataset`, or any iterable of
+            ``(x, y)`` samples.
+        batch_size: The number of rows per batch.
+
+    Yields:
+        ``(x, y)`` batches, whose leaves have a leading axis of at most
+        ``batch_size``.
+    """
+    rows = getattr(dataset, "rows", None)
+    if callable(rows) and is_indexable(dataset):
+        n = len(dataset)
+        for start in range(0, n, batch_size):
+            yield rows(np.arange(start, min(start + batch_size, n)))
+        return
+    batch: list[tuple[Any, Any]] = []
+    for x, y in dataset:
+        batch.append((x, y))
+        if len(batch) == batch_size:
+            yield stack_pairs(batch)
+            batch = []
+    if batch:
+        yield stack_pairs(batch)
 
 
 class BatchSource:

@@ -168,7 +168,18 @@ def test_logged_losses_are_each_steps_own() -> None:
         np.testing.assert_array_equal(a, b)
 
 
-def test_validation_is_the_per_sample_mean_over_a_ragged_set() -> None:
+def test_validation_is_the_per_sample_mean_over_a_ragged_set(monkeypatch) -> None:
+    from pipekit_train.backends.keras import _run
+
+    sizes: list[int] = []
+    shared = _run.eval_batches
+
+    def recording(dataset, batch_size):
+        for batch in shared(dataset, batch_size):
+            sizes.append(len(batch[0]))
+            yield batch
+
+    monkeypatch.setattr(_run, "eval_batches", recording)
     model = _model()
     val = _Pairs(70, 2)
     _, artifact = _loop(
@@ -177,6 +188,7 @@ def test_validation_is_the_per_sample_mean_over_a_ragged_set() -> None:
     eval_metrics = artifact.backend_info["final_eval_metrics"]
     predicted = np.asarray(model(val.x, training=False))
     exact = float(np.mean((predicted - val.y) ** 2))
+    assert sizes[:3] == [32, 32, 6]
     assert eval_metrics["loss"] == pytest.approx(exact, rel=1e-5)
     assert eval_metrics["mse"] == pytest.approx(exact, rel=1e-5)
 

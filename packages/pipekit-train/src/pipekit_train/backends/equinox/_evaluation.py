@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Any
 
 import equinox as eqx
 import jax
+import jax.numpy as jnp
 import numpy as np
 
-from pipekit_train.backends.equinox._batches import _pad_batch, _stack_pair
+from pipekit_train.backends._batches import eval_batches
+from pipekit_train.backends.equinox._batches import _pad_batch
 from pipekit_train.backends.equinox._state import TrainTask
 
 
@@ -68,11 +69,11 @@ def _evaluate(
     """
     sums: dict[str, float] = {}
     n = 0  # samples seen
-    # We always do a single-pass (one epoch) over the val dataset.
-    # Use direct iteration; the loss_fn we already have can score
-    # mini-batches as if they were training batches.
-    iterator = _eval_pass(val_dataset, batch_size)
-    for batch in iterator:
+    # One pass over the val dataset through the shared evaluation reader; the
+    # loss_fn we already have can score mini-batches as if they were training
+    # batches.
+    for rows in eval_batches(val_dataset, batch_size):
+        batch = jax.tree.map(jnp.asarray, rows)
         key, batch_key = jax.random.split(key)
         if hasattr(task, "eval_fn"):
             padded, valid = _pad_batch(batch, batch_size)
@@ -86,18 +87,3 @@ def _evaluate(
     if n == 0:
         return {}
     return {k: v / n for k, v in sums.items()}
-
-
-def _eval_pass(
-    dataset: Any,
-    batch_size: int,
-) -> Iterator[tuple[jax.Array, jax.Array]]:
-    """One pass over the validation dataset."""
-    batch: list[tuple[Any, Any]] = []
-    for x, y in dataset:
-        batch.append((x, y))
-        if len(batch) == batch_size:
-            yield _stack_pair(batch)
-            batch = []
-    if batch:
-        yield _stack_pair(batch)
