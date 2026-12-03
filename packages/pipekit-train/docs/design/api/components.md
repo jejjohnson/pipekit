@@ -110,16 +110,18 @@ class EarlyStopping(Operator):
             before signalling stop.
         mode: "min" for losses, "max" for accuracies.
         min_delta: Minimum change to count as improvement.
+        restore_best: Return the model of the best evaluation (D27).
     """
 
     metric: str
     patience: int = 10
     mode: Literal["min", "max"] = "min"
     min_delta: float = 0.0
+    restore_best: bool = False
 ```
 
 The adapter checks the returned "should_stop" flag on each
-`on_eval_end` and exits cleanly if set.
+`on_eval_end` and exits cleanly if set. With `restore_best=True` the callback keeps the model of each improvement and the Equinox backend returns the last one it kept in place of the final model; the other backends refuse it (ADR D27).
 
 ### `LogToExperiment`
 

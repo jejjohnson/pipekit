@@ -126,6 +126,27 @@ def test_early_stopping_runtime_state_not_in_config():
     assert "should_stop" not in config
     assert "best" not in config
     assert "wait" not in config
+    assert "best_model" not in config
+    assert config["restore_best"] is False
+
+
+def test_early_stopping_restore_best_keeps_the_model_of_the_best_eval():
+    cb = EarlyStopping(metric="loss", patience=3, restore_best=True)
+    for value, model in [(1.0, "a"), (0.5, "b"), (0.7, "c")]:
+        state = _FakeState()
+        state.model = model
+        cb.on_eval_end(None, state, {"loss": value})
+    assert cb.best_model == "b"
+    cb.reset()
+    assert cb.best_model is None
+
+
+def test_early_stopping_keeps_no_model_by_default():
+    cb = EarlyStopping(metric="loss")
+    state = _FakeState()
+    state.model = "a"
+    cb.on_eval_end(None, state, {"loss": 1.0})
+    assert cb.best_model is None
 
 
 def test_early_stopping_apply_raises():

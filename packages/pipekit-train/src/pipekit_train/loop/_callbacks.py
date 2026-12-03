@@ -92,17 +92,30 @@ class EarlyStopping(Operator):
             before signalling stop.
         mode: ``"min"`` for losses, ``"max"`` for accuracies.
         min_delta: Minimum change to count as improvement.
+        restore_best: Keep the model of the best evaluation and have the
+            backend return it in place of the last one, as Keras's
+            ``restore_best_weights`` does (ADR D27). The Equinox backend
+            implements it; the others raise ``NotImplementedError``. With a
+            ``patience`` of at least the number of evaluations, the callback
+            keeps the best model without ever stopping.
 
     Attributes (runtime state, not part of the operator config):
         should_stop: Read by the adapter's outer loop on each
             on_eval_end to decide whether to break early.
         best: Current best value of the monitored metric.
         wait: Consecutive eval rounds since last improvement.
+        best_model: The model operator at the best evaluation, kept only
+            when ``restore_best`` is set.
     """
 
     # Runtime state lives on the operator but doesn't participate in
     # get_config (the dataclass-style discipline; tested below).
-    __config_exclude__: ClassVar[tuple[str, ...]] = ("should_stop", "best", "wait")
+    __config_exclude__: ClassVar[tuple[str, ...]] = (
+        "should_stop",
+        "best",
+        "wait",
+        "best_model",
+    )
 
     def __init__(
         self,
@@ -110,6 +123,7 @@ class EarlyStopping(Operator):
         patience: int = 10,
         mode: Literal["min", "max"] = "min",
         min_delta: float = 0.0,
+        restore_best: bool = False,
     ) -> None:
         if mode not in {"min", "max"}:
             raise ValueError(
@@ -125,10 +139,12 @@ class EarlyStopping(Operator):
         self.patience = int(patience)
         self.mode = mode
         self.min_delta = float(min_delta)
+        self.restore_best = bool(restore_best)
         # Runtime state. These are deliberately not in get_config.
         self.should_stop: bool = False
         self.best: float | None = None
         self.wait: int = 0
+        self.best_model: Any = None
 
     def _is_improvement(self, value: float) -> bool:
         if self.best is None:
@@ -143,13 +159,16 @@ class EarlyStopping(Operator):
         state: Any,
         eval_metrics: dict[str, float],
     ) -> None:
-        del loop, state
+        del loop
         if self.metric not in eval_metrics:
             return  # silently skip; design choice — adapter need not error
         value = float(eval_metrics[self.metric])
         if self._is_improvement(value):
             self.best = value
             self.wait = 0
+            if self.restore_best:
+                # a reference, not a copy: JAX arrays are immutable
+                self.best_model = state.model
         else:
             self.wait += 1
             if self.wait >= self.patience:
@@ -160,6 +179,7 @@ class EarlyStopping(Operator):
         self.should_stop = False
         self.best = None
         self.wait = 0
+        self.best_model = None
 
     def _apply(self, *args: Any, **kwargs: Any) -> Any:
         raise TypeError(

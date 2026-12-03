@@ -419,6 +419,13 @@ class TrainingLoop(StatefulOperator):
     def _run_adapter(self) -> tuple[Operator, dict[str, Any]]:
         """Resolve and call the configured backend adapter."""
         module_name, function = _BACKEND_MODULES[self.backend]
+        if self.backend != "equinox" and any(
+            getattr(cb, "restore_best", False) for cb in self.callbacks
+        ):
+            raise NotImplementedError(
+                "EarlyStopping(restore_best=True) is implemented by the equinox "
+                f"backend only; got backend={self.backend!r}."
+            )
         module = import_module(module_name)
         return getattr(module, function)(self)
 
