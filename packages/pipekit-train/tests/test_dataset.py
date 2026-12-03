@@ -864,27 +864,27 @@ def test_array_dataset_rejects_mismatched_rows() -> None:
 def test_array_dataset_batches_cover_each_row_once_per_epoch_and_resume() -> None:
     import numpy as np
     from pipekit_train import ArrayDataset
+    from pipekit_train.backends._batches import BatchSource
 
     ds = ArrayDataset(np.arange(10.0), np.arange(10.0))
-    batches = ds.build_batch_iter(4, seed=3)
-    assert batches is not None
-    first_epoch = [next(batches)[0] for _ in range(2)]  # 10 // 4: two full batches
+    batches = BatchSource(ds, 4, seed=3)
+    first_epoch = [batches.next_batch()[0] for _ in range(2)]  # 10 // 4: two full
     seen = np.concatenate(first_epoch)
     assert len(set(seen.tolist())) == 8  # no row twice; the remainder is dropped
     state = batches.get_state()
-    after = next(batches)[0]
-    resumed = ds.build_batch_iter(4, seed=3)
-    assert resumed is not None
+    assert state == {"epoch": 0, "batch": 2}  # the built-in batcher, not Grain
+    after = batches.next_batch()[0]
+    resumed = BatchSource(ds, 4, seed=3)
     resumed.set_state(state)
-    assert np.array_equal(next(resumed)[0], after)
-    again = ds.build_batch_iter(4, seed=3)
-    assert again is not None
-    assert np.array_equal(next(again)[0], first_epoch[0])  # the seed fixes the order
+    assert np.array_equal(resumed.next_batch()[0], after)
+    again = BatchSource(ds, 4, seed=3)
+    assert np.array_equal(again.next_batch()[0], first_epoch[0])  # the seed fixes it
 
 
 def test_array_dataset_batches_need_enough_rows() -> None:
     import numpy as np
     from pipekit_train import ArrayDataset
+    from pipekit_train.backends._batches import BatchSource
 
     with pytest.raises(ValueError, match="batch_size"):
-        ArrayDataset(np.zeros(3), np.zeros(3)).build_batch_iter(4, seed=0)
+        BatchSource(ArrayDataset(np.zeros(3), np.zeros(3)), 4, seed=0)

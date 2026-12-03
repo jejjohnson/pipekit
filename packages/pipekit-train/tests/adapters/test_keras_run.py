@@ -376,3 +376,33 @@ def test_optimizer_config_trains_as_optax_does() -> None:
 def test_unknown_optimizer_names_are_refused() -> None:
     with pytest.raises(ValueError, match="Unknown optimizer"):
         build_keras_optimizer({"name": "lion"})
+
+
+def test_a_generator_of_batches_trains_from_its_first_batch() -> None:
+    """The batch read to build the model is the first step's, not lost."""
+    data = _Pairs(128, 0)
+    given: list[int] = []
+
+    def batches():
+        for i in range(10**6):
+            given.append(i)
+            rows = np.arange(16 * i, 16 * i + 16) % len(data)
+            yield data.x[rows], data.y[rows]
+
+    model = _model()
+    initial = model.get_weights()
+    _, artifact = _loop(
+        model, dataset=batches(), max_steps=6, eval_every_n_steps=3
+    ).run()
+    assert artifact.backend_info["final_step"] == 6
+
+    replay = _model()
+    replay.set_weights(initial)
+    replay.compile(
+        optimizer=build_keras_optimizer({"name": "adam", "lr": 1e-2}), loss="mse"
+    )
+    for i in range(6):
+        rows = np.arange(16 * i, 16 * i + 16) % len(data)
+        replay.train_on_batch(data.x[rows], data.y[rows])
+    for a, b in zip(model.get_weights(), replay.get_weights(), strict=True):
+        np.testing.assert_array_equal(a, b)

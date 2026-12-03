@@ -554,3 +554,13 @@ def test_guide_that_replays_the_model_gets_its_arguments() -> None:
     )
     samples = op.posterior_samples(data)
     np.testing.assert_allclose(samples["doubled"], 2.0 * samples["mu"])
+
+
+def test_an_iterable_of_batches_is_refused_with_the_fix():
+    """The Bayesian backends read the whole dataset, not a stream of batches."""
+    from pipekit_train.backends._bayes import model_args
+
+    task = NumpyroTask(model=lambda x, y=None: None)
+    batches = [(np.zeros((4, 1)), np.zeros(4))]
+    with pytest.raises(TypeError, match="TrainingDataset"):
+        model_args(task, batches)  # type: ignore[arg-type]

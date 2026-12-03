@@ -34,10 +34,11 @@ class _BatchSource:
     """The shared `BatchSource`, with its batches as JAX arrays on the devices.
 
     Exposes `next_batch()` + `get_state()` / `set_state()` so the loop can
-    checkpoint and resume the iterator position. The reading itself (Grain for
-    an indexable dataset, direct iteration for a streaming one, a dataset's own
-    ``build_batch_iter``) is `pipekit_train.backends._batches.BatchSource`,
-    which the Keras backend reads too.
+    checkpoint and resume the iterator position. The reading itself (the
+    built-in batcher or Grain for an indexable dataset, direct iteration for a
+    streaming one, an iterable of batches as given) is
+    `pipekit_train.backends._batches.BatchSource`, which the Keras backend reads
+    too.
 
     ``batch_size`` is the **global** per-step batch. With an explicit sharding
     spec on multiple processes, each process reads a disjoint shard and batches
