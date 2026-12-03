@@ -45,6 +45,7 @@ from pipekit_train.backends.equinox import (
     train_step,
 )
 from pipekit_train.backends.equinox._state import _build_optimizer, _SynthesisedTask
+from pipekit_train.data import hash_config
 
 
 # --- Test fixtures --------------------------------------------------------
@@ -254,7 +255,10 @@ def test_run_end_to_end_loss_decreases():
     assert "equinox_version" in info
     assert "optax_version" in info
     assert info["final_step"] == 100
-    assert artifact.dataset_hash == dataset.content_hash()
+    # with a validation set the hash covers both sets (#368)
+    assert artifact.dataset_hash == hash_config(
+        dataset.content_hash(), val_dataset.content_hash()
+    )
 
 
 def test_run_with_early_stopping_breaks_early():
@@ -868,7 +872,8 @@ def test_evaluate_gives_each_batch_its_own_key_under_jit():
 
 
 def test_compiled_evaluate_matches_the_eager_loop():
-    from pipekit_train.backends.equinox._evaluation import _eval_pass, _evaluate
+    from pipekit_train.backends._batches import eval_batches
+    from pipekit_train.backends.equinox._evaluation import _evaluate
 
     model = _toy_mlp(jax.random.PRNGKey(0))
     val = _synthetic_regression(n=21)
@@ -878,7 +883,8 @@ def test_compiled_evaluate_matches_the_eager_loop():
     total = 0.0
     n = 0
     key = jax.random.PRNGKey(0)
-    for batch in _eval_pass(val, 4):
+    for rows in eval_batches(val, 4):
+        batch = jax.tree.map(jnp.asarray, rows)
         key, batch_key = jax.random.split(key)
         _, aux = task.loss_fn(model, batch, batch_key)
         size = len(batch[0])
@@ -887,6 +893,39 @@ def test_compiled_evaluate_matches_the_eager_loop():
 
     assert n == 21
     assert metrics["mse"] == pytest.approx(total / n, rel=1e-5)
+
+
+def test_validation_reads_the_shared_reader_and_is_the_per_sample_mean(monkeypatch):
+    """70 rows in batches of 32: batches of 32, 32 and 6, and the mean over 70."""
+    from pipekit_train.backends.equinox import _evaluation
+
+    sizes: list[int] = []
+    shared = _evaluation.eval_batches
+
+    def recording(dataset, batch_size):
+        for batch in shared(dataset, batch_size):
+            sizes.append(len(batch[0]))
+            yield batch
+
+    monkeypatch.setattr(_evaluation, "eval_batches", recording)
+    val = _synthetic_regression(n=70, seed=2)
+    op, artifact = TrainingLoop(
+        model_op=EquinoxModelOp(_toy_mlp(jax.random.PRNGKey(0))),
+        dataset=_synthetic_regression(),
+        val_dataset=val,
+        loss=MSE(),
+        backend="equinox",
+        max_steps=20,
+        eval_every_n_steps=20,
+        batch_size=32,
+    ).run()
+
+    assert sizes == [32, 32, 6]
+    xs = jnp.stack([x for x, _ in val])
+    ys = jnp.stack([y for _, y in val])
+    exact = float(jnp.mean((jax.vmap(op.module)(xs) - ys) ** 2))
+    eval_metrics = artifact.backend_info["final_eval_metrics"]
+    assert eval_metrics["mse"] == pytest.approx(exact, rel=1e-5)
 
 
 # --- Checkpoint directory and final step -----------------------------------
