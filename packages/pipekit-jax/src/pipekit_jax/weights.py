@@ -90,6 +90,26 @@ def _node_types(treedef: Any) -> Any:
     ]
 
 
+def _is_key(leaf: Any) -> bool:
+    """True for a typed PRNG key array (``jax.random.key``)."""
+    return eqx.is_array(leaf) and jax.dtypes.issubdtype(leaf.dtype, jax.dtypes.prng_key)
+
+
+def _serialise_leaf(f: Any, leaf: Any) -> None:
+    """Write one leaf; a typed key is written as its key data (ADR D26)."""
+    if _is_key(leaf):
+        leaf = jax.random.key_data(leaf)
+    eqx.default_serialise_filter_spec(f, leaf)
+
+
+def _deserialise_leaf(f: Any, leaf: Any) -> Any:
+    """Read one leaf; a typed key is rebuilt with the skeleton's implementation."""
+    if _is_key(leaf):
+        data = eqx.default_deserialise_filter_spec(f, jax.random.key_data(leaf))
+        return jax.random.wrap_key_data(data, impl=jax.random.key_impl(leaf))
+    return eqx.default_deserialise_filter_spec(f, leaf)
+
+
 def tree_signature(tree: Any) -> dict[str, Any]:
     """Node types plus `leaf_signature` of ``tree``: what a weight blob records."""
     arrays_only = eqx.filter(tree, eqx.is_array)
@@ -132,7 +152,11 @@ class WeightsMixin:
         buf.write(header)
         # Array leaves only: non-array values (a Python-float temperature,
         # a flag) are configuration and come from the skeleton.
-        eqx.tree_serialise_leaves(buf, eqx.filter(self._weights_tree(), eqx.is_array))
+        eqx.tree_serialise_leaves(
+            buf,
+            eqx.filter(self._weights_tree(), eqx.is_array),
+            filter_spec=_serialise_leaf,
+        )
         return buf.getvalue()
 
     def with_weights(self, blob: bytes) -> Any:
@@ -201,12 +225,16 @@ class WeightsMixin:
                     "field order and shapes as the operator that was serialised."
                 )
             arrays = eqx.tree_deserialise_leaves(
-                buf, eqx.filter(skeleton, eqx.is_array)
+                buf,
+                eqx.filter(skeleton, eqx.is_array),
+                filter_spec=_deserialise_leaf,
             )
             tree = eqx.combine(arrays, skeleton)
         else:
             # Legacy blob: written with Equinox's default filter.
-            tree = eqx.tree_deserialise_leaves(buf, skeleton)
+            tree = eqx.tree_deserialise_leaves(
+                buf, skeleton, filter_spec=_deserialise_leaf
+            )
         unread = len(blob) - buf.tell()
         if unread:
             # The skeleton asked for fewer leaves than were saved (e.g. an

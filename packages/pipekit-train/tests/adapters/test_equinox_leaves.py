@@ -1,9 +1,10 @@
-"""Which leaves the Equinox backend trains (ADR D25).
+"""Which leaves the Equinox backend trains (ADR D25), and keys in models (D26).
 
 The optimiser sees the leaves that ``EquinoxModelOp.trainable`` selects, the
 floating-point arrays by default, so a model that holds a PRNG key or an
 integer array trains, and a leaf left out of the filter is not moved by
-AdamW's decoupled weight decay.
+AdamW's decoupled weight decay. A key in a model survives the run, its
+weights and its checkpoints.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
-from pipekit_train import MSE, ArrayDataset, TrainingLoop
+from pipekit_train import MSE, ArrayDataset, Checkpoint, TrainingLoop
 from pipekit_train.backends._equinox_ops import trainable_filter
 from pipekit_train.backends.equinox import EquinoxModelOp, TrainState, train_step
 from pipekit_train.backends.equinox._state import _SynthesisedTask
@@ -101,7 +102,7 @@ def test_default_filter_moves_the_same_leaf_under_adamw():
 
 
 def test_run_reads_trainable_from_the_model_op():
-    model = eqx.tree_at(lambda m: m.key, _model(), None)  # keys round-trip in D26
+    model = _model()
     x, y = _batch()
     loop = TrainingLoop(
         model_op=EquinoxModelOp(model, trainable=_without_offset(model)),
@@ -122,3 +123,36 @@ def test_trainable_filter_defaults_to_floating_point_arrays():
     assert trainable_filter(EquinoxModelOp(_model())) is eqx.is_inexact_array
     # an operator that is itself a module has no `trainable` attribute
     assert trainable_filter(_model()) is eqx.is_inexact_array
+
+
+def test_run_of_a_model_with_a_key_keeps_the_key(tmp_path):
+    model = _model()
+    x, y = _batch()
+
+    def loop(max_steps: int) -> TrainingLoop:
+        return TrainingLoop(
+            model_op=EquinoxModelOp(model),
+            dataset=ArrayDataset(np.asarray(x), np.asarray(y)),
+            loss=MSE(),
+            optimizer_config={"name": "adam", "learning_rate": 1e-1},
+            max_steps=max_steps,
+            batch_size=16,
+            backend="equinox",
+            seed=0,
+            checkpoint_dir=str(tmp_path),
+            callbacks=(Checkpoint(every_n_steps=5),),
+        )
+
+    first, artifact = loop(10).run()
+    assert bool(eqx.tree_equal(first.module.key, model.key))
+    assert artifact.trained_model_hash
+    # resumes from the step-10 checkpoint, key included
+    resumed, _ = loop(20).run()
+    assert bool(eqx.tree_equal(resumed.module.key, model.key))
+    assert not np.allclose(resumed.module.weight, first.module.weight)
+
+
+def test_weights_of_a_model_with_a_key_are_written_as_key_data():
+    blob = EquinoxModelOp(_model()).serialize_weights()
+    keyless = eqx.tree_at(lambda m: m.key, _model(), jax.random.key_data(_model().key))
+    assert blob == EquinoxModelOp(keyless).serialize_weights()

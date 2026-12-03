@@ -249,3 +249,29 @@ def test_registry_round_trip_keeps_hash_and_outputs(tmp_path):
     assert actual.dtype == expected.dtype and actual.shape == expected.shape
     assert np.array_equal(actual, expected)
     assert actual.tobytes() == expected.tobytes()
+
+
+class _Keyed(eqx.Module):
+    """A layer with a fixed key, which changes what the layer computes."""
+
+    weight: jax.Array
+    key: jax.Array
+
+    def __call__(self, x: jax.Array) -> jax.Array:
+        return self.weight * x + jax.random.normal(self.key, x.shape)
+
+
+def test_with_weights_round_trips_a_key_leaf():
+    saved = JaxModelOp(_Keyed(jnp.full(3, 2.0), jax.random.key(11)))
+    skeleton = JaxModelOp(_Keyed(jnp.zeros(3), jax.random.key(0)))
+    restored = skeleton.with_weights(saved.serialize_weights())
+    assert bool(eqx.tree_equal(restored.module.key, saved.module.key))
+    x = jnp.ones(3)
+    np.testing.assert_array_equal(restored(x), saved(x))
+
+
+def test_with_weights_rejects_a_key_of_another_implementation():
+    saved = JaxModelOp(_Keyed(jnp.ones(3), jax.random.key(11, impl="rbg")))
+    skeleton = JaxModelOp(_Keyed(jnp.ones(3), jax.random.key(0)))
+    with pytest.raises(ValueError, match="structure"):
+        skeleton.with_weights(saved.serialize_weights())
