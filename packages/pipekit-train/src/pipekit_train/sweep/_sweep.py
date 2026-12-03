@@ -111,8 +111,7 @@ class SweepResult:
         params: The parameter dict that produced this trial.
         trained_model_op: The trained `pipekit_ops.Operator` returned by
             the trial's `TrainingLoop.run`.
-        artifact: The trial's `TrainingArtifact` (or `_LocalArtifact`
-            fallback when `pipekit-experiment` is absent).
+        artifact: The trial's `TrainingArtifact`.
         final_metric: The value of ``select_metric`` this trial is ranked
             by, from the split that ``HyperSweep.select_split`` chose.
         sweep_id: Stable identifier shared by every trial in this

@@ -22,3 +22,7 @@ jobs:
         run: uv sync --group typecheck
       - name: Run ty check
         run: make typecheck
+      - name: Install the train extras
+        run: uv sync --group typecheck --group train-extras
+      - name: Run ty check with the train extras
+        run: make typecheck-extras

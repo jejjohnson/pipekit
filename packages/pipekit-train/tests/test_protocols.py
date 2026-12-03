@@ -11,6 +11,7 @@ implementation contract by checking method presence directly.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from pipekit_train import Callback, JSONLWriter, Loss, MetricWriter
@@ -46,7 +47,7 @@ class _StepOnlyCallback:
 
 
 class _PlainWriter:
-    def write(self, step: int, metrics: dict[str, float]) -> None: ...
+    def write(self, step: int, metrics: Mapping[str, float]) -> None: ...
 
     def close(self) -> None: ...
 
@@ -71,6 +72,13 @@ def test_metric_writer_runtime_checkable():
 def test_jsonl_writer_satisfies_metric_writer(tmp_path):
     writer = JSONLWriter(path=tmp_path / "metrics.jsonl")
     assert isinstance(writer, MetricWriter)
+
+
+def test_metric_writer_is_pipekit_experiments_protocol():
+    """pipekit-train re-exports the one protocol; it does not define its own."""
+    import pipekit_experiment
+
+    assert MetricWriter is pipekit_experiment.MetricWriter
 
 
 def test_callback_protocol_describes_full_hook_surface():

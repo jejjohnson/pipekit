@@ -548,6 +548,12 @@ def record_under(module: str, *classes: type) -> None:
     the same when the code moves between files. ``module`` must hold each
     class by its name, so that pickle finds it there too.
 
+    `typing.get_type_hints` reads a class's string annotations in the namespace
+    of ``cls.__module__``, so the class's own annotations are evaluated here,
+    in the namespace of the module that defines it, before it is re-homed.
+    An annotation that cannot be evaluated yet (a name only imported under
+    ``TYPE_CHECKING``) stays a string.
+
     Args:
         module: The module that a library imports the classes from.
         *classes: The classes, operators and exceptions alike.
@@ -559,7 +565,23 @@ def record_under(module: str, *classes: type) -> None:
     for cls in classes:
         if holder is not None and getattr(holder, cls.__name__, None) is not cls:
             raise ValueError(f"{module} has no {cls.__name__} to record it under.")
+        _resolve_own_annotations(cls)
         cls.__module__ = module
+
+
+def _resolve_own_annotations(cls: type) -> None:
+    """Evaluate the string annotations of ``cls`` in its defining module."""
+    annotations = cls.__dict__.get("__annotations__")
+    source = sys.modules.get(cls.__module__)
+    if not annotations or source is None:
+        return
+    namespace = {**vars(source), **vars(cls)}
+    for name, value in list(annotations.items()):
+        if isinstance(value, str):
+            try:
+                annotations[name] = eval(value, namespace)
+            except Exception:  # leave a name we cannot see yet
+                continue
 
 
 def _resolve_exception(path: Any) -> type[BaseException]:

@@ -26,6 +26,7 @@ decreased — the same convergence assertion the design doc claims.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -101,7 +102,7 @@ def _run_with_captured_losses(
     written: list[dict[str, float]] = []
 
     class _Capture:
-        def write(self, step: int, metrics: dict[str, float]) -> None:
+        def write(self, step: int, metrics: Mapping[str, float]) -> None:
             written.append(dict(metrics))
 
         def close(self) -> None:

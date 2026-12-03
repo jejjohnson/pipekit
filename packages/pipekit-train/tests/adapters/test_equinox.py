@@ -11,6 +11,7 @@ the cheap end-to-end verification per the design's §9 test strategy.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from typing import Any
 
 import pytest
@@ -211,7 +212,7 @@ def test_run_end_to_end_loss_decreases():
     written: list[tuple[int, dict[str, float]]] = []
 
     class _CapturingWriter:
-        def write(self, step: int, metrics: dict[str, float]) -> None:
+        def write(self, step: int, metrics: Mapping[str, float]) -> None:
             written.append((step, dict(metrics)))
 
         def close(self) -> None:

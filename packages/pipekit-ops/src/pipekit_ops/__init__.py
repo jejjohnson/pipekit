@@ -7,14 +7,15 @@ and `pipekit_ops.testing` from all of them.
   registry, `backend_of`, `to_backend`, `Signature`, `guard`, `is_traced`,
   `on_import` and `import_optional`.
 - `pipekit_ops.core`: `Operator`, `ConfigMixin`, `Sequential`, `Graph`,
-  `StatefulOperator`, `CarryState`, `Predictor`, `pipe` and `compose`; and the
+  `StatefulOperator`, `CarryState`, `Predictor`, `Stop`, `pipe` and `compose`; and the
   helpers for libraries that write operators (`nested_config`,
   `require_operator`, `resolve_loaded`, `record_under`, `record_moves`).
 - `pipekit_ops.saving`: `dumps`, `loads`, `loads_sandboxed`, `pipeline_hash`
   with `stable_json` and `sha256_hex`, and the stores that `Cache` keeps its
   entries in.
 - `pipekit_ops.operators`: the ready-made operators. Blocks, dict and iterable
-  plumbing, `Fanout`, control flow, flow limits, `Cache` and quality control.
+  plumbing, `Fanout`, control flow, flow limits, schedules, `Cache` and quality
+  control.
 - `pipekit_ops.execution`: `Map` and its presets (`ThreadMap`, `ProcessMap`,
   `AsyncMap`, `BatchedMap`), `Prefetch` and `Fold`.
 - `pipekit_ops.observe`: the observers (`Tap`, `Snapshot`, `Profile`, …) and
@@ -71,6 +72,7 @@ from pipekit_ops.core import (
     Predictor,
     Sequential,
     StatefulOperator,
+    Stop,
     complement,
     compose,
     compose_left,
@@ -104,6 +106,8 @@ from pipekit_ops.observe import (
     jit_report,
 )
 from pipekit_ops.operators import (
+    AllOf,
+    AnyOf,
     AssertCallable,
     AssertDType,
     AssertHasAttribute,
@@ -119,6 +123,9 @@ from pipekit_ops.operators import (
     Count,
     CountBy,
     Dissoc,
+    EveryInterval,
+    EveryN,
+    EveryWallSeconds,
     Fanout,
     Filter,
     Get,
@@ -148,6 +155,7 @@ from pipekit_ops.operators import (
     Until,
     UpdateIn,
     ValMap,
+    When,
     Zip,
 )
 from pipekit_ops.saving import (
@@ -168,6 +176,8 @@ from pipekit_ops.saving import (
 
 
 __all__ = [
+    "AllOf",
+    "AnyOf",
     "AssertCallable",
     "AssertDType",
     "AssertHasAttribute",
@@ -192,6 +202,9 @@ __all__ = [
     "CountBy",
     "DirectoryStore",
     "Dissoc",
+    "EveryInterval",
+    "EveryN",
+    "EveryWallSeconds",
     "Failed",
     "Fanout",
     "Filter",
@@ -240,6 +253,7 @@ __all__ = [
     "Snapshot",
     "SortBy",
     "StatefulOperator",
+    "Stop",
     "Store",
     "Switch",
     "Take",
@@ -251,6 +265,7 @@ __all__ = [
     "Until",
     "UpdateIn",
     "ValMap",
+    "When",
     "Zip",
     "allowed",
     "backend_name",
