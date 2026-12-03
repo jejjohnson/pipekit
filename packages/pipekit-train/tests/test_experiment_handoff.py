@@ -2,7 +2,7 @@
 
 `TrainingLoop.run()` is documented as returning a
 `pipekit_experiment.TrainingArtifact` when the `[experiment]` extra
-is installed (and the `_LocalArtifact` fallback dataclass otherwise).
+is installed.
 These tests pin both paths plus the `Checkpoint(registry=…)` round-
 trip — the actual claim that a trained model can be stored by content
 hash and reloaded byte-identical.
@@ -145,47 +145,6 @@ def test_artifact_round_trips_registry_uri_and_hash(tmp_path):
     assert reloaded_art.trained_model_hash == artifact.trained_model_hash
     assert reloaded_art.model_registry_uri == artifact.model_registry_uri
     assert reloaded_art.dataset_hash == loop.dataset.content_hash()
-
-
-# ---------------------------------------------------------------------
-# Without pipekit_experiment installed: TrainingLoop.run() still
-# returns a structured object (the _LocalArtifact fallback). Verified
-# by patching the import so the fallback path triggers.
-# ---------------------------------------------------------------------
-
-
-def test_run_falls_back_to_local_artifact_without_experiment(monkeypatch):
-    """If pipekit_experiment.artifacts isn't importable, _build_artifact
-    returns a `_LocalArtifact` dataclass with the same field names."""
-    import importlib
-    import sys
-
-    from pipekit_train.loop._loop import _LocalArtifact
-
-    real_import_module = importlib.import_module
-
-    def fake_import(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "pipekit_experiment.artifacts":
-            raise ImportError("simulated: pipekit-experiment not installed")
-        return real_import_module(name, *args, **kwargs)
-
-    # Patch in both sites: importlib.import_module and the cached entry
-    # in sys.modules so re-import goes through fake_import.
-    monkeypatch.setattr("pipekit_train.loop._loop.import_module", fake_import)
-    sys.modules.pop("pipekit_experiment.artifacts", None)
-
-    loop = _make_loop(dataset=_synth_dataset())
-    # Direct call to _build_artifact (run() also imports the equinox
-    # adapter via import_module, which our fake passes through).
-    artifact = loop._build_artifact(
-        trained_model_op=EquinoxModelOp(
-            eqx.nn.MLP(1, 1, width_size=4, depth=1, key=jax.random.key(0))
-        ),
-        backend_info={"backend": "equinox"},
-    )
-    assert isinstance(artifact, _LocalArtifact)
-    assert artifact.dataset_hash == loop.dataset.content_hash()
-    assert artifact.backend_info == {"backend": "equinox"}
 
 
 # ---------------------------------------------------------------------

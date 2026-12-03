@@ -146,9 +146,10 @@ contains:
 
 The callback layer is where these fields get filled in.
 `LogToExperiment` wraps a `pipekit_experiment.ExperimentTracker`;
-`Checkpoint` wraps a `pipekit_experiment.ModelRegistry`. Neither
-package imports the other at top level — the `[experiment]` extra
-makes the integration explicit.
+`Checkpoint` wraps a `pipekit_experiment.ModelRegistry`. pipekit-train
+depends on pipekit-experiment for one name, the `MetricWriter` protocol it
+re-exports (pipekit#340); the callbacks still take a tracker or a registry
+by shape and import nothing more.
 
 ## 5. Backend adapter contract
 

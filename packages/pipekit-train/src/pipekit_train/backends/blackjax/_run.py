@@ -19,7 +19,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 import numpy as np
 from pipekit_ops import Operator
@@ -224,7 +224,9 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
 
     # --- warmup (window adaptation) + tuned NUTS kernel -------------------
     warmup = blackjax.window_adaptation(blackjax.nuts, logdensity_fn)
-    (state, tuned), _ = warmup.run(warm_key, init_position, num_steps=task.num_warmup)
+    # blackjax types `run` as a protocol whose `__call__` omits `num_steps`.
+    warmup_run = cast(Any, warmup.run)
+    (state, tuned), _ = warmup_run(warm_key, init_position, num_steps=task.num_warmup)
     kernel = blackjax.nuts(logdensity_fn, **tuned)
     # JIT the transition once — calling the kernel step un-jitted in a Python
     # loop would re-trace/compile every iteration (pathologically slow).

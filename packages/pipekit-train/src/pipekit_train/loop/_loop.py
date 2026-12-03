@@ -16,10 +16,10 @@ from __future__ import annotations
 import json
 import subprocess
 import warnings
-from dataclasses import asdict, dataclass, field
 from importlib import import_module
 from typing import Any, ClassVar, Literal
 
+from pipekit_experiment.artifacts import TrainingArtifact
 from pipekit_ops import CarryState, Operator, StatefulOperator, dumps
 from pipekit_ops.saving import pipeline_hash
 
@@ -191,36 +191,6 @@ class ValidationStep(Operator):
             "dataset": type(self.dataset).__name__,
             "metrics": [type(m).__name__ for m in self.metrics],
         }
-
-
-# ---------------------------------------------------------------------
-# TrainingArtifact (local dataclass; promoted to pipekit_experiment's
-# TrainingArtifact when [experiment] is installed)
-# ---------------------------------------------------------------------
-
-
-@dataclass
-class _LocalArtifact:
-    """Drop-in stand-in for pipekit_experiment.TrainingArtifact.
-
-    When ``pipekit-train[experiment]`` is installed,
-    `TrainingLoop._build_artifact` returns a real
-    `pipekit_experiment.TrainingArtifact`. Otherwise it returns this
-    local dataclass (same field names) so users without the extra
-    still get a structured return value.
-    """
-
-    training_pipeline_yaml: str
-    dataset_hash: str
-    trained_model_hash: str
-    tracker_run_id: str | None
-    model_registry_uri: str
-    backend_info: dict[str, Any] = field(default_factory=dict)
-    deps_lock: str = ""
-    metadata: dict[str, Any] = field(default_factory=dict)
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
 
 
 # ---------------------------------------------------------------------
@@ -440,7 +410,7 @@ class TrainingLoop(StatefulOperator):
         trained_model_op: Operator,
         backend_info: dict[str, Any],
     ) -> Any:
-        """Assemble the `TrainingArtifact` (or `_LocalArtifact` fallback)."""
+        """Assemble the `TrainingArtifact`."""
         # Pull tracker/registry references from callbacks (if any).
         tracker_run_id: str | None = None
         model_registry_uri: str = ""
@@ -461,14 +431,6 @@ class TrainingLoop(StatefulOperator):
         if not trained_model_hash:
             trained_model_hash = _trained_model_hash(trained_model_op)
 
-        artifact_cls: Any
-        try:
-            artifact_cls = import_module(
-                "pipekit_experiment.artifacts"
-            ).TrainingArtifact
-        except ImportError:
-            artifact_cls = _LocalArtifact
-
         # `pipekit_ops.dumps` already returns a JSON string; don't re-encode it.
         # Pretty-print by round-tripping through json.loads for readability.
         try:
@@ -482,7 +444,7 @@ class TrainingLoop(StatefulOperator):
                 self.get_config(), indent=2, default=repr
             )
 
-        return artifact_cls(
+        return TrainingArtifact(
             training_pipeline_yaml=training_pipeline_yaml,
             dataset_hash=self.dataset.content_hash(),
             trained_model_hash=trained_model_hash,
