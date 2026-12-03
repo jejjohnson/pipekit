@@ -45,6 +45,7 @@ from pipekit_train.backends.equinox import (
     train_step,
 )
 from pipekit_train.backends.equinox._state import _build_optimizer, _SynthesisedTask
+from pipekit_train.data import hash_config
 
 
 # --- Test fixtures --------------------------------------------------------
@@ -254,7 +255,10 @@ def test_run_end_to_end_loss_decreases():
     assert "equinox_version" in info
     assert "optax_version" in info
     assert info["final_step"] == 100
-    assert artifact.dataset_hash == dataset.content_hash()
+    # with a validation set the hash covers both sets (#368)
+    assert artifact.dataset_hash == hash_config(
+        dataset.content_hash(), val_dataset.content_hash()
+    )
 
 
 def test_run_with_early_stopping_breaks_early():
