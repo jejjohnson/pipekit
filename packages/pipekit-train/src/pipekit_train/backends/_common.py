@@ -23,8 +23,11 @@ def build_optimizer(config: dict[str, Any] | None, *, default_name: str) -> Any:
     Supported names: ``adam``, ``adamw``, ``sgd``, ``rmsprop``. The rest
     of the config is forwarded as kwargs to the constructor. ``lr`` is
     normalised to ``learning_rate`` (the design docs use the shorter
-    form; optax uses the longer one). An empty / ``None`` config falls
-    back to ``{"name": default_name, "lr": 1e-3}``.
+    form; optax uses the longer one). ``clip_norm`` clips the gradient to
+    that global norm before the optimiser sees it
+    (``optax.chain(optax.clip_by_global_norm(clip_norm), optimiser)``, ADR
+    D28). An empty / ``None`` config falls back to
+    ``{"name": default_name, "lr": 1e-3}``.
 
     Args:
         config: The `TrainingLoop.optimizer_config` dict.
@@ -39,13 +42,17 @@ def build_optimizer(config: dict[str, Any] | None, *, default_name: str) -> Any:
 
     config = dict(config) if config else {"name": default_name, "lr": 1e-3}
     name = config.pop("name", default_name)
+    clip_norm = config.pop("clip_norm", None)
     if "lr" in config and "learning_rate" not in config:
         config["learning_rate"] = config.pop("lr")
     if name not in OPTIMIZER_NAMES:
         raise ValueError(
             f"Unknown optimizer {name!r}. Supported: {sorted(OPTIMIZER_NAMES)}."
         )
-    return getattr(optax, name)(**config)
+    optimizer = getattr(optax, name)(**config)
+    if clip_norm is None:
+        return optimizer
+    return optax.chain(optax.clip_by_global_norm(float(clip_norm)), optimizer)
 
 
 def dispatch(callbacks: tuple[Any, ...], hook: str, *args: Any) -> None:
