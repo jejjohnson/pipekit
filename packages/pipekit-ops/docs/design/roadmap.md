@@ -7,7 +7,7 @@ version: 0.1.0
 
 Ten phases, each a pull request or two.
 P1 to P5 have shipped, in pipekit-ops 0.2.1; P6 is still deferred.
-P7 and the pipekit-ops part of P8 are built and not yet released; the pipekit-cycle part of P8, P9 and P10 are proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
+P7, the pipekit-ops part of P8 and P9 are built and not yet released; the pipekit-cycle part of P8 and P10 are proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
 
 | Phase | Status | Pull requests |
 |---|---|---|
@@ -17,9 +17,9 @@ P7 and the pipekit-ops part of P8 are built and not yet released; the pipekit-cy
 | P4 | shipped | #216 |
 | P5 | shipped | #217 |
 | P6 | deferred | none yet |
-| P7 | built | this change (no pull request yet) |
-| P8 | pipekit-ops part built; pipekit-cycle part proposed | this change (no pull request yet) |
-| P9 | proposed | none yet |
+| P7 | built | #399 |
+| P8 | pipekit-ops part built; pipekit-cycle part proposed | #400 |
+| P9 | built | this change (no pull request yet) |
 | P10 | proposed | none yet |
 
 Each phase below keeps its gate table as it was written, then says briefly what was measured when it landed.
@@ -249,7 +249,7 @@ Measured (`tests/test_stop.py`):
 - Pass-through in `Map`: under `executor="serial"` and `"thread"`, with each of `on_error="raise"`, `"collect"` and `"log_and_continue"`, a `Stop` raised by item 3 of 10 reaches the caller as a `Stop`, not a `MapError`, and nothing is logged at WARNING or above.
 - `Until`'s `pipeline_hash` is pinned at its value at `be1b64a` and unchanged, before and after a call that sets `until.stop`.
 
-## P9: setup and teardown (proposed)
+## P9: setup and teardown
 
 sesmax-experiment's monitors start and end with the run, and [`run_chunks`](https://github.com/jejjohnson/sesmax/blob/main/packages/sesmax-experiment/src/sesmax_experiment/_src/run/chunks.py) calls them by hand inside a `try`/`finally` that ends only those whose start returned, because one of them installs signal handlers that must be put back.
 An operator has no hook for this today, so each loop that holds a resource (a handler, an open file, a thread) wires it up itself; pipekit-train's `on_train_begin` is a second copy.
@@ -267,6 +267,20 @@ Adds `Operator.open()` and `Operator.close(ok)`, which do nothing by default, an
 
 **Risk:** a container that forgets to forward leaves its children unopened, silently.
 **Fallback:** a test over `public_operators(pipekit_ops)` that wraps a recording operator in each container and checks it is opened and closed.
+
+**Built in this change** (#384), with the forwarding replaced by one walk: `Operator` gains `open()`, `close(ok)` and `children()`, and `opened(op)` in `pipekit_ops/core/_lifecycle.py` walks the tree with `children()` instead of each container forwarding the calls.
+The default `children()` reads the public attributes in the order they were set and takes each operator, or the operators in a list, tuple or dict, so the containers need no code; `Graph` overrides it with its nodes in the order they run, each operator once, and `Cache` with `key` before `inner`.
+`opened` opens parents before children and each instance once, so an operator placed twice in a `Graph` opens once.
+A `Stop` leaving the block closes with `ok=True` when it is `resumable` or `complete`, and with `ok=False` otherwise.
+Every operator is closed even when one close raises; the first close error then propagates, or is added as a note to the error of the block.
+Measured (`tests/test_lifecycle.py`):
+
+- G9-1: for `Sequential([a, b, c])` the log reads `open a, open b, open c, close c True, close b True, close a True`.
+- G9-2: when `b.open()` raises, the log reads `open a, close a False`, and the `OSError` propagates without the block running.
+- G9-3: a `ValueError` in the block closes each with `ok=False` and propagates; a clean exit closes with `ok=True`.
+- G9-4: an operator inside `When(EveryN(2), Retry(Sequential([op]), attempts=2, base_delay=0, on=(OSError,)))` is opened and closed once over two calls (`When` from P7 in place of `Branch`).
+- G9-5: `get_config` and `pipeline_hash` of every case of the gate A1 sweep are the same before and after `opened`.
+- Sweep (the fallback, built as a check of every container): for every case of the gate A1 sweep, plus `Branch`, `Switch`, `Coalesce` and a `Cache` with a `key`, the operators that `children()` returns are exactly those whose records the operator's `get_config()` nests, and `opened` opens and closes each once. A `Cache.children` that leaves out `key` fails it.
 
 ## P10: run-level guards (proposed)
 

@@ -111,6 +111,10 @@ class Cache(Operator):
         self.hits = 0
         self.misses = 0
 
+    def children(self) -> tuple[Operator, ...]:
+        """The ``key`` operator, if any, then ``inner``: the order they run."""
+        return (self.inner,) if self.key is None else (self.key, self.inner)
+
     def _apply(self, x: Any) -> Any:
         if is_traced(x):
             raise TypeError(
