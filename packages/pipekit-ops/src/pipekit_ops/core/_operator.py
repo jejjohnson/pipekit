@@ -314,7 +314,7 @@ class Operator(ConfigMixin):
             >>> a, b = Identity(), Identity()
             >>> Sequential([a, b]).children() == (a, b)
             True
-            >>> Try(a, b).children() == (a, b)
+            >>> Try(a, b, on=(KeyError,)).children() == (a, b)
             True
         """
         found: list[Operator] = []
