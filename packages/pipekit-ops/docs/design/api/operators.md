@@ -114,8 +114,8 @@ counts = per_tile(kept)
 
 ## 3. Flow
 
-The three operators below shipped in phase P3 (#215), in `packages/pipekit-ops/src/pipekit_ops/flow.py`.
-All three refuse a child whose `_apply` is `async def`, with a `TypeError` at construction (decision O15), and a bare `lambda` child with a `TypeError` that names `Lambda`.
+`Timeout`, `RateLimit` and `Until` shipped in phase P3 (#215), in `packages/pipekit-ops/src/pipekit_ops/flow.py`, and `Deadline` and `StopOnSignal` in phase P10 (#385).
+`Timeout`, `RateLimit` and `Until` refuse a child whose `_apply` is `async def`, with a `TypeError` at construction (decision O15), and a bare `lambda` child with a `TypeError` that names `Lambda`.
 
 ### Timeout
 
@@ -161,6 +161,39 @@ As built in phase P8 (#382), a `Stop` raised by `op` or `pred` ends the loop: `U
 
 It is the stateless sibling of `pipekit_cycle.Recurrence(step_op, condition_op, max_iters)` (`packages/pipekit-cycle/src/pipekit_cycle/cycle.py`), which threads a carry state and lives in pipekit-cycle.
 In the running example, `Until(NextPage(), IsLastPage(), max_iter=50)` walks STAC search pages; toolz has no name for it (`iterate` is the infinite version).
+
+### Deadline and StopOnSignal
+
+Built in phase P10 (#385), in `packages/pipekit-ops/src/pipekit_ops/operators/_flow.py`.
+Both pass their input through unchanged and end the loop around them by raising a `Stop` with `resumable=True` whose carrier is that input (section 7), so a `Cycle`, a `Recurrence` or an `Until` returns the last good state and the run can be checkpointed and resumed.
+Both take their clock or handlers in `open()` under `opened` (section 8), and neither keeps them in its config, so a loaded copy starts fresh.
+
+- `Deadline(seconds, clock=time.monotonic)` raises at the first call at least `seconds` after `open()`, with the reason `"deadline of 21600 s passed after 21604 s"`. A `Deadline` that was never opened starts its clock at its first call, and `close()` clears it, so each run under `opened` gets its own budget.
+- `StopOnSignal(signals=(SIGTERM, SIGINT))` installs handlers in `open()` that only note the signal, raises at the next call with the reason `"received SIGTERM"`, and puts the previous handlers back in `close()`. Python runs signal handlers in the main thread only, so `open()` elsewhere raises `ValueError`, and so does a call from another thread or process than the opener's, such as a `Map` worker; it belongs in the outer loop. Never opened, it passes every input through.
+
+Which to use:
+
+| Need | Operator |
+|---|---|
+| One call may hang | `Timeout`: abandons that call and raises `TimeoutError` |
+| A whole run has a wall-clock budget | `Deadline`: lets each step finish, then stops the run resumably |
+| The scheduler may preempt the node | `StopOnSignal`: stops the run resumably at the next step after `SIGTERM` |
+
+```python
+# Shapes: frame → frame, one chunk per step
+# user
+advance = AdvanceChunk(model)
+
+# today (pipekit-ops)
+step = pk.Sequential([advance, pk.Deadline(6 * 3600.0), pk.StopOnSignal()])
+
+# today (pipekit-cycle, after #383)
+cycle = Cycle(step_op=step, n_steps=10_000)
+with pk.opened(step):
+    frame, chunk = cycle(frame0, 0)
+if cycle.stop is not None and cycle.stop.resumable:
+    write_checkpoint(frame, chunk)
+```
 
 ## 4. Cache and store
 
