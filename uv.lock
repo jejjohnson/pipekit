@@ -4071,7 +4071,7 @@ provides-extras = ["cycle"]
 
 [[package]]
 name = "pipekit-experiment"
-version = "0.2.2"
+version = "0.2.3"
 source = { editable = "packages/pipekit-experiment" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -4115,7 +4115,7 @@ provides-extras = ["mlflow", "wandb", "dvc", "hydra", "metaflow", "s3"]
 
 [[package]]
 name = "pipekit-jax"
-version = "0.4.1"
+version = "0.4.2"
 source = { editable = "packages/pipekit-jax" }
 dependencies = [
     { name = "equinox" },
@@ -4232,12 +4232,12 @@ typecheck = [{ name = "ty", specifier = ">=0.0.31" }]
 
 [[package]]
 name = "pipekit-ops"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "packages/pipekit-ops" }
 
 [[package]]
 name = "pipekit-train"
-version = "0.3.4"
+version = "0.4.0"
 source = { editable = "packages/pipekit-train" }
 dependencies = [
     { name = "pipekit-experiment" },

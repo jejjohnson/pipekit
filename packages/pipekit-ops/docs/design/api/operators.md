@@ -187,7 +187,7 @@ advance = AdvanceChunk(model)
 # today (pipekit-ops)
 step = pk.Sequential([advance, pk.Deadline(6 * 3600.0), pk.StopOnSignal()])
 
-# today (pipekit-cycle, after #383)
+# today (pipekit-cycle)
 cycle = Cycle(step_op=step, n_steps=10_000)
 with pk.opened(step):
     frame, chunk = cycle(frame0, 0)
@@ -368,7 +368,7 @@ The two flags are the ones a run record needs, and neither means the state diver
 
 `Stop` subclasses `BaseException`, as `KeyboardInterrupt` does, so it passes through `Map`'s per-item handler and through `Try`, `Retry`, `Coalesce` and `Timeout` unchanged; only `on=(Stop,)` or `on=(BaseException,)` catches it.
 It pickles with its flags.
-`Until` honours it (section 3); `Cycle` and `Recurrence` in pipekit-cycle will in #383.
+`Until` honours it (section 3), and so do `Cycle` and `Recurrence` in pipekit-cycle (#383), which record it as `stop` and return its carrier with the state of the last finished step.
 Under `opened` (section 8), a `Stop` that is `resumable` or `complete` counts as a clean end, so each operator is closed with `ok=True`.
 
 ```python

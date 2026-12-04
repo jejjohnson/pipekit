@@ -12,6 +12,10 @@ intermediate carriers are accumulated on ``self.history`` — a plain
 list attribute available after the call. Treat the attribute as
 write-once-per-call: re-running the operator overwrites it.
 
+`Cycle` and `Recurrence` end early on a `pipekit_ops.Stop` raised by
+their step: they record it as ``self.stop`` and return the stop's carrier
+with the state of the last step that finished.
+
 See master plan Report 10, section 2.2.
 """
 
@@ -19,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from pipekit_ops import Operator, Sequential, StatefulOperator
+from pipekit_ops import Operator, Sequential, StatefulOperator, Stop
 from pipekit_ops.core import nested_config
 
 from pipekit_cycle.protocols._protocols import ForwardModel
@@ -98,16 +102,44 @@ class Cycle(StatefulOperator):
 
     Returns from ``_apply(carrier, state)``: ``(final_carrier, final_state)``.
 
+    A `pipekit_ops.Stop` raised by ``step_op`` ends the cycle early: it
+    returns ``(stop.carrier, state)``, where ``state`` is that of the last
+    step that finished, because the step that raised returned none. The
+    carrier can therefore be one step ahead of the state, when the
+    operator that raised runs after the model advanced in the same step.
+    The history keeps finished steps only. Any other exception propagates.
+
+    Attributes:
+        history: The saved ``(carrier, state)`` pairs of the last call.
+        stop: The `Stop` that ended the last call, or ``None``.
+        steps_done: The steps that finished in the last call.
+
     Raises:
         TypeError: If ``step_op`` is neither a `StatefulOperator` nor a
             `ForwardModel`.
         ValueError: If ``n_steps < 0`` or ``history_stride < 1``.
 
-    Example::
+    Examples:
+        Run a step 24 times and keep the trajectory::
 
-        cycle = Cycle(step_op=Advect(dt=3600.0), n_steps=24, save_history=True)
-        carrier, state = cycle(initial_carrier, initial_state)
-        # cycle.history is the per-step trajectory
+            cycle = Cycle(step_op=Advect(dt=3600.0), n_steps=24, save_history=True)
+            carrier, state = cycle(initial_carrier, initial_state)
+            # cycle.history is the per-step trajectory
+
+        End early on a `Stop`:
+
+        >>> from pipekit_cycle import Cycle
+        >>> from pipekit_ops import StatefulOperator, Stop
+        >>> class Step(StatefulOperator):
+        ...     def _apply(self, x, k):
+        ...         if k == 3:
+        ...             raise Stop("budget spent", x, resumable=True)
+        ...         return x + 1, k + 1
+        >>> cycle = Cycle(step_op=Step(), n_steps=10)
+        >>> cycle(0, 0)
+        (3, 3)
+        >>> cycle.steps_done, cycle.stop.reason, cycle.stop.resumable
+        (3, 'budget spent', True)
     """
 
     __config_mixin_auto__ = False
@@ -130,11 +162,20 @@ class Cycle(StatefulOperator):
         self.save_history = save_history
         self.history_stride = history_stride
         self.history: list[tuple[Any, Any]] = []
+        self.stop: Stop | None = None
+        self.steps_done: int = 0
 
     def _apply(self, carrier: Any, state: Any) -> tuple[Any, Any]:
         self.history = []
+        self.stop = None
+        self.steps_done = 0
         for i in range(self.n_steps):
-            carrier, state = self.step_op(carrier, state)
+            try:
+                carrier, state = self.step_op(carrier, state)
+            except Stop as stop:
+                self.stop = stop
+                return stop.carrier, state
+            self.steps_done += 1
             if self.save_history and (i % self.history_stride == 0):
                 self.history.append((carrier, state))
         return carrier, state
@@ -291,6 +332,16 @@ class Recurrence(StatefulOperator):
     Returns from ``_apply(carrier, state)``: ``(carrier, state)``
     after either convergence or hitting ``max_iters``.
 
+    A `pipekit_ops.Stop` raised by ``step_op`` or ``condition_op`` ends
+    the loop early: it returns ``(stop.carrier, state)`` with the state of
+    the last step that finished, records the stop as ``self.stop``, and
+    leaves ``converged`` false. Any other exception propagates.
+
+    Attributes:
+        iters: The steps that finished in the last call.
+        converged: Whether ``condition_op`` held in the last call.
+        stop: The `Stop` that ended the last call, or ``None``.
+
     Raises:
         TypeError: If ``step_op`` is neither a `StatefulOperator` nor a
             `ForwardModel`, or if ``condition_op`` is not an `Operator`.
@@ -317,14 +368,21 @@ class Recurrence(StatefulOperator):
         self.max_iters = max_iters
         self.iters: int = 0
         self.converged: bool = False
+        self.stop: Stop | None = None
 
     def _apply(self, carrier: Any, state: Any) -> tuple[Any, Any]:
         self.iters = 0
         self.converged = False
+        self.stop = None
         for _ in range(self.max_iters):
-            carrier, state = self.step_op(carrier, state)
-            self.iters += 1
-            if self.condition_op(state):
+            try:
+                carrier, state = self.step_op(carrier, state)
+                self.iters += 1
+                done = self.condition_op(state)
+            except Stop as stop:
+                self.stop = stop
+                return stop.carrier, state
+            if done:
                 self.converged = True
                 break
         return carrier, state
