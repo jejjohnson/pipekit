@@ -2,9 +2,10 @@
 
 Blocks (`Identity`, `Const`, `Lambda`, `Sink`), dict plumbing (`Get` … `ValMap`),
 iterables (`Filter` … `SortBy`), `Fanout`, control flow (`Branch`, `When`, `Switch`,
-`Try`, `Coalesce`, `Retry`), flow limits (`Timeout`, `RateLimit`, `Until`), schedules
-(`EveryN`, `EveryWallSeconds`, `EveryInterval`, `AnyOf`, `AllOf`), caching (`Cache`,
-`Memoize`) and quality control (`Quarantine` and the `Assert*` checks).
+`Try`, `Coalesce`, `Retry`), flow limits (`Timeout`, `RateLimit`, `Until`, `Deadline`,
+`StopOnSignal`), schedules (`EveryN`, `EveryWallSeconds`, `EveryInterval`, `AnyOf`,
+`AllOf`), caching (`Cache`, `Memoize`) and quality control (`Quarantine` and the
+`Assert*` checks).
 """
 
 from __future__ import annotations
@@ -42,7 +43,9 @@ from pipekit_ops.operators._dicts import (
     ValMap,
 )
 from pipekit_ops.operators._flow import (
+    Deadline,
     RateLimit,
+    StopOnSignal,
     Timeout,
     Until,
 )
@@ -97,6 +100,7 @@ __all__ = [
     "Const",
     "Count",
     "CountBy",
+    "Deadline",
     "Dissoc",
     "EveryInterval",
     "EveryN",
@@ -122,6 +126,7 @@ __all__ = [
     "Retry",
     "Sink",
     "SortBy",
+    "StopOnSignal",
     "Switch",
     "Take",
     "Timeout",

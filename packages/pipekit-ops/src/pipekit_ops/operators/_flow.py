@@ -1,9 +1,12 @@
-"""Flow limits: `Timeout`, `RateLimit` and `Until`.
+"""Flow limits: `Timeout`, `RateLimit`, `Until`, `Deadline` and `StopOnSignal`.
 
 `Timeout` bounds how long one call may take, `RateLimit` bounds how often
 calls may start, and `Until` repeats an operator up to a fixed number of
-times. All three are sync wrappers: a child whose ``_apply`` is an
-``async def`` is refused at construction (decision O15), as `Retry` does.
+times. `Deadline` and `StopOnSignal` bound a whole run: they pass their input
+through, and end the loop around them with a resumable `Stop` once a
+wall-clock budget is spent or a signal arrived. The three wrappers are sync:
+a child whose ``_apply`` is an ``async def`` is refused at construction
+(decision O15), as `Retry` does.
 
 Design: ``packages/pipekit-ops/docs/design/api/operators.md`` §3.
 """
@@ -13,9 +16,13 @@ from __future__ import annotations
 import contextvars
 import inspect
 import logging
+import math
+import os
+import signal
 import threading
 import time
 from collections import deque
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future, wait
 from typing import Any, ClassVar
 
@@ -24,7 +31,7 @@ from pipekit_ops.core._operator import Operator, nested_config, require_operator
 from pipekit_ops.core._stop import Stop
 
 
-__all__ = ["RateLimit", "Timeout", "Until"]
+__all__ = ["Deadline", "RateLimit", "StopOnSignal", "Timeout", "Until"]
 
 log = logging.getLogger("pipekit_ops.operators")
 
@@ -463,3 +470,192 @@ class Until(Operator):
     def compute_output_signature(self, input_signature: Any) -> Any:
         """``None``: the number of steps, and so the output, is data-dependent."""
         return None
+
+
+class Deadline(Operator):
+    """Pass ``x`` through; end the run at the first call after ``seconds``.
+
+    y = x while t - t₀ < s; at the first call with t - t₀ ≥ s, raise
+    `Stop` with ``resumable=True`` and carrier x, where t is the clock at
+    the call, t₀ the clock at `open`, and s is ``seconds``.
+
+    The run-level partner of `Timeout`: `Timeout` abandons one call that
+    hangs, `Deadline` lets each call finish and ends the loop around it
+    once a wall-clock budget for the whole run is spent, so the last good
+    state can be checkpointed. The clock starts in `open`, under
+    `pipekit_ops.opened`, or at the first call of a `Deadline` that was
+    never opened; `close` clears it, so the next run starts its own.
+
+    ``clock`` is not part of the config: a loaded copy reads
+    `time.monotonic`. Pass a fake clock to test without waiting.
+
+    Args:
+        seconds: The budget s > 0 of the whole run, in seconds.
+        clock: A callable returning the time in seconds.
+
+    Raises:
+        ValueError: ``seconds`` is not a finite number above 0.
+        Stop: At call time, once the budget is spent, with
+            ``resumable=True`` and the input as its carrier.
+
+    Example:
+        >>> from pipekit_ops import Deadline, Until, Identity, Const, opened
+        >>> ticks = iter(range(100))
+        >>> guard = Deadline(2.5, clock=lambda: next(ticks))
+        >>> loop = Until(Identity() | guard, Const(False), max_iter=10)
+        >>> with opened(loop):
+        ...     loop(7)
+        7
+        >>> loop.stop.reason
+        'deadline of 2.5 s passed after 3 s'
+        >>> loop.stop.resumable
+        True
+    """
+
+    traceable: ClassVar[bool] = False
+    __config_exclude__ = ("clock",)
+
+    def __init__(
+        self, seconds: float, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        if not (math.isfinite(seconds) and seconds > 0):
+            raise ValueError(f"Deadline.seconds must be finite and > 0, got {seconds}")
+        self.seconds = seconds
+        self.clock = clock
+        self._start: float | None = None
+
+    def open(self) -> None:
+        """Start the clock."""
+        self._start = self.clock()
+
+    def close(self, ok: bool) -> None:
+        """Clear the clock, so the next run starts its own."""
+        self._start = None
+
+    def _apply(self, x: Any) -> Any:
+        now = self.clock()
+        if self._start is None:
+            self._start = now
+        elapsed = now - self._start
+        if elapsed >= self.seconds:
+            raise Stop(
+                f"deadline of {self.seconds:g} s passed after {elapsed:g} s",
+                x,
+                resumable=True,
+            )
+        return x
+
+
+class StopOnSignal(Operator):
+    """Pass ``x`` through; end the run at the first call after a signal.
+
+    `open` installs a handler for each of ``signals`` that only notes the
+    signal; the first call after one arrived raises `Stop` with
+    ``resumable=True`` and the input as its carrier, and `close` puts the
+    previous handlers back. Run it under `pipekit_ops.opened`: a
+    `StopOnSignal` that was never opened installs nothing and passes every
+    input through.
+
+    This is how a run on a preemptible node ends cleanly: the scheduler
+    sends ``SIGTERM``, the step that is running finishes, and the loop
+    returns its last good state to be checkpointed.
+
+    Python runs signal handlers in the main thread only, so `open` from any
+    other thread raises `ValueError`, and so does a call from another
+    thread or process than the one that opened it, such as a `ThreadMap` or
+    `ProcessMap` worker. Put it in the outer loop.
+
+    Args:
+        signals: The signals to stop on, as `signal.Signals`, numbers or
+            names such as ``"SIGTERM"``.
+
+    Raises:
+        ValueError: ``signals`` is empty or names an unknown signal; or
+            `open`, or a call, is made from the wrong thread or process.
+        Stop: At call time, after a signal, with ``resumable=True`` and the
+            input as its carrier.
+
+    Example:
+        >>> import os, signal
+        >>> from pipekit_ops import StopOnSignal, opened
+        >>> guard = StopOnSignal(["SIGTERM"])
+        >>> with opened(guard):
+        ...     first = guard(1)
+        ...     os.kill(os.getpid(), signal.SIGTERM)
+        ...     guard(2)
+        Traceback (most recent call last):
+        ...
+        pipekit_ops.Stop: received SIGTERM
+        >>> signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+        True
+    """
+
+    traceable: ClassVar[bool] = False
+    __config_mixin_auto__ = False
+
+    def __init__(
+        self,
+        signals: Sequence[signal.Signals | int | str] = (
+            signal.SIGTERM,
+            signal.SIGINT,
+        ),
+    ) -> None:
+        if not signals:
+            raise ValueError("StopOnSignal.signals must name at least one signal")
+        self.signals = tuple(_as_signal(s) for s in signals)
+        self._received: signal.Signals | None = None
+        self._previous: dict[signal.Signals, Any] = {}
+        self._opened_by: tuple[int, int] | None = None
+
+    def get_config(self) -> dict[str, Any]:
+        return {"signals": [s.name for s in self.signals]}
+
+    def open(self) -> None:
+        """Install the handlers that note a signal.
+
+        Raises:
+            ValueError: Not called from the main thread.
+        """
+        if threading.current_thread() is not threading.main_thread():
+            raise ValueError(
+                "StopOnSignal.open must run in the main thread, where Python "
+                "runs signal handlers; put StopOnSignal in the outer loop."
+            )
+        self._received = None
+        self._opened_by = (os.getpid(), threading.get_ident())
+        for each in self.signals:
+            self._previous[each] = signal.signal(each, self._note)
+
+    def close(self, ok: bool) -> None:
+        """Put the previous handlers back."""
+        for each, handler in self._previous.items():
+            signal.signal(each, signal.SIG_DFL if handler is None else handler)
+        self._previous = {}
+        self._opened_by = None
+
+    def _note(self, signum: int, frame: Any) -> None:
+        if self._received is None:
+            self._received = signal.Signals(signum)
+
+    def _apply(self, x: Any) -> Any:
+        if self._opened_by is None:
+            return x
+        if self._opened_by != (os.getpid(), threading.get_ident()):
+            raise ValueError(
+                "StopOnSignal was called from another thread or process than "
+                "the one that opened it; its handlers only run there. Put "
+                "StopOnSignal in the outer loop, not inside a Map worker."
+            )
+        if self._received is not None:
+            raise Stop(f"received {self._received.name}", x, resumable=True)
+        return x
+
+
+def _as_signal(value: signal.Signals | int | str) -> signal.Signals:
+    """``value`` as a `signal.Signals`."""
+    try:
+        if isinstance(value, str):
+            return signal.Signals[value]
+        return signal.Signals(value)
+    except (KeyError, ValueError):
+        raise ValueError(f"StopOnSignal: unknown signal {value!r}") from None
