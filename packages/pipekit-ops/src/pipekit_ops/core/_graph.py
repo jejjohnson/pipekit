@@ -156,6 +156,17 @@ class Graph(Operator):
             getattr(node.operator, "_is_stateful", False) for node in self._order
         )
 
+    def children(self) -> tuple[Operator, ...]:
+        """The operators of the nodes, in the order `Graph` runs them.
+
+        An operator placed on two nodes is listed once, where it first runs.
+        """
+        found: dict[int, Operator] = {}
+        for node in self._order:
+            if node.operator is not None:
+                found.setdefault(id(node.operator), node.operator)
+        return tuple(found.values())
+
     def _topological_sort(self) -> list[Node]:
         """Return the topological ordering of non-input `Node`s.
 

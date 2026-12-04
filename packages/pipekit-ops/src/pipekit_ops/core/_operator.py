@@ -276,6 +276,59 @@ class Operator(ConfigMixin):
         """
         return signature_of(input_signature)
 
+    def open(self) -> None:
+        """Acquire what this operator holds for a run. The default does nothing.
+
+        `pipekit_ops.opened` calls it once before a run, parents before
+        children, in the order they run. An operator that installs a signal
+        handler, starts a clock or opens a file overrides it. Calling an
+        operator that was never opened works as it always has.
+        """
+
+    def close(self, ok: bool) -> None:
+        """Release what `open` acquired. The default does nothing.
+
+        `pipekit_ops.opened` calls it on each operator whose `open` returned,
+        in reverse order, even when the run raised.
+
+        Args:
+            ok: ``False`` when the run raised, or when it ended on a `Stop`
+                that is neither ``resumable`` nor ``complete``.
+        """
+
+    def children(self) -> tuple[Operator, ...]:
+        """The operators this one holds directly, in the order they run.
+
+        The default reads the public attributes (names not starting with
+        ``_``) in the order they were set, and takes each one that is an
+        `Operator`, or the operators among the items of a list or tuple, or
+        among the values of a dict. Private attributes are implementation
+        detail and are not read. A container whose children run in another
+        order overrides this (`Graph`, `Cache`).
+
+        Returns:
+            The direct children; grandchildren are their children's.
+
+        Example:
+            >>> from pipekit_ops import Identity, Sequential, Try
+            >>> a, b = Identity(), Identity()
+            >>> Sequential([a, b]).children() == (a, b)
+            True
+            >>> Try(a, b).children() == (a, b)
+            True
+        """
+        found: list[Operator] = []
+        for name, value in getattr(self, "__dict__", {}).items():
+            if name.startswith("_"):
+                continue
+            if isinstance(value, Operator):
+                found.append(value)
+            elif isinstance(value, dict):
+                found.extend(v for v in value.values() if isinstance(v, Operator))
+            elif isinstance(value, (list, tuple)):
+                found.extend(v for v in value if isinstance(v, Operator))
+        return tuple(found)
+
     @property
     def state(self) -> dict[str, Any]:
         """Return a JSON-serialisable state record for this operator."""

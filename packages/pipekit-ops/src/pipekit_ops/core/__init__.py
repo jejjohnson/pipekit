@@ -3,7 +3,8 @@
 `Operator` and `ConfigMixin`; `Sequential` and `Graph` (with `Input` and `Node`);
 `StatefulOperator` and `CarryState` for operators that carry state from call to call;
 the structural seams `Predictor` and `FittableTransformer`; `Stop`, which an operator
-raises to end the loop around it; and `pipe`, `compose`, `compose_left`, `juxt` and
+raises to end the loop around it; `opened`, which sets up every operator of a pipeline
+before a run and tears it down after; and `pipe`, `compose`, `compose_left`, `juxt` and
 `complement`.
 
 For libraries that write operators: `nested_config` is the config of an operator held by
@@ -25,6 +26,9 @@ from pipekit_ops.core._graph import (
     Graph,
     Input,
     Node,
+)
+from pipekit_ops.core._lifecycle import (
+    opened,
 )
 from pipekit_ops.core._operator import (
     Carrier,
@@ -70,6 +74,7 @@ __all__ = [
     "compose_left",
     "juxt",
     "nested_config",
+    "opened",
     "pipe",
     "record_moves",
     "record_under",
