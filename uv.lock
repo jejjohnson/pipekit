@@ -4029,7 +4029,7 @@ provides-extras = ["numpy", "jax", "torch", "cupy", "dask", "xarray", "sklearn",
 
 [[package]]
 name = "pipekit-cycle"
-version = "0.3.1"
+version = "0.3.2"
 source = { editable = "packages/pipekit-cycle" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -4232,7 +4232,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.31" }]
 
 [[package]]
 name = "pipekit-ops"
-version = "0.4.1"
+version = "0.4.2"
 source = { editable = "packages/pipekit-ops" }
 
 [[package]]
