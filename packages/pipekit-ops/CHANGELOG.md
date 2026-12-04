@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.1](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.4.0...pipekit-ops-v0.4.1) (2026-12-04)
+
+
+### Features
+
+* **ops:** a Stop exception ends the loop around it and carries where it got to ([#400](https://github.com/jejjohnson/pipekit/issues/400)) ([df79f9d](https://github.com/jejjohnson/pipekit/commit/df79f9d96a357442b3899cf088cf5dc179202297))
+* **ops:** open(), close(ok) and opened(op), setup and teardown around a run ([#412](https://github.com/jejjohnson/pipekit/issues/412)) ([16494c2](https://github.com/jejjohnson/pipekit/commit/16494c2db4f1cbe4403cc83fdb831bc520983730)), closes [#384](https://github.com/jejjohnson/pipekit/issues/384)
+* **ops:** run guards Deadline and StopOnSignal end a run cleanly at the next step ([#413](https://github.com/jejjohnson/pipekit/issues/413)) ([6ac3beb](https://github.com/jejjohnson/pipekit/commit/6ac3beb835b31d7d4a3ae3363c68b7963f9eb38a)), closes [#385](https://github.com/jejjohnson/pipekit/issues/385)
+* **ops:** schedule operators EveryN, EveryWallSeconds and EveryInterval, with AnyOf, AllOf and When ([#399](https://github.com/jejjohnson/pipekit/issues/399)) ([43d6da1](https://github.com/jejjohnson/pipekit/commit/43d6da131e3e0ecef4bd4786524b8f912921d797))
+
+
+### Bug Fixes
+
+* **ops:** typing.get_type_hints resolves operator annotations ([#393](https://github.com/jejjohnson/pipekit/issues/393)) ([400e896](https://github.com/jejjohnson/pipekit/commit/400e8961272b938b36a78ea9f63524653fee1cd4))
+
 ## [0.4.0](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.3.0...pipekit-ops-v0.4.0) (2026-11-26)
 
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.3](https://github.com/jejjohnson/pipekit/compare/pipekit-experiment-v0.2.2...pipekit-experiment-v0.2.3) (2026-12-04)
+
+
+### Features
+
+* **experiment:** numbered checkpoints that a crash cannot corrupt, in StepStore ([#396](https://github.com/jejjohnson/pipekit/issues/396)) ([2785112](https://github.com/jejjohnson/pipekit/commit/278511277d753d6f4b7aa1e6940d9c131792e85c))
+* **experiment:** one JSONLWriter and a FanoutWriter, in pipekit-experiment ([#397](https://github.com/jejjohnson/pipekit/issues/397)) ([2f834b2](https://github.com/jejjohnson/pipekit/commit/2f834b22993d103ecccf6727fab614fd797e5131))
+* **experiment:** provenance() records the package versions and git commit of a run ([#398](https://github.com/jejjohnson/pipekit/issues/398)) ([60c7f0d](https://github.com/jejjohnson/pipekit/commit/60c7f0d059922be236190f762aaca1bf27a74b5f))
+
+
+### Bug Fixes
+
+* **train:** dataset_hash covers the validation set ([#401](https://github.com/jejjohnson/pipekit/issues/401)) ([25d8ea4](https://github.com/jejjohnson/pipekit/commit/25d8ea44d57bcb81e767271da59cef3d3b4689a7)), closes [#368](https://github.com/jejjohnson/pipekit/issues/368)
+
 ## [0.2.2](https://github.com/jejjohnson/pipekit/compare/pipekit-experiment-v0.2.1...pipekit-experiment-v0.2.2) (2026-12-02)
 
 
