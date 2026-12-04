@@ -150,7 +150,10 @@ def test_every_close_runs_when_one_fails():
 
 def test_a_close_error_is_noted_on_the_error_of_the_block():
     log: list[str] = []
-    with pytest.raises(ValueError, match="boom") as info, opened(FailsToClose("b", log)):
+    with (
+        pytest.raises(ValueError, match="boom") as info,
+        opened(FailsToClose("b", log)),
+    ):
         raise ValueError("boom")
     assert "cannot close b" in "".join(info.value.__notes__)
 
@@ -214,8 +217,9 @@ def test_sweep_children_are_opened_and_closed_once(name):
 @pytest.mark.parametrize("name", sorted(n for n in CASES if n not in SKIP))
 def test_g9_5_opening_changes_no_config_and_no_hash(name):
     op = CASES[name][0]()
-    config, digest = json.dumps(op.get_config(), sort_keys=True, default=repr), (
-        pipeline_hash(op)
+    config, digest = (
+        json.dumps(op.get_config(), sort_keys=True, default=repr),
+        (pipeline_hash(op)),
     )
     with opened(op):
         pass

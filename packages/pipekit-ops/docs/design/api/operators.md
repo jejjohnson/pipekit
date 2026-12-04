@@ -336,6 +336,7 @@ The two flags are the ones a run record needs, and neither means the state diver
 `Stop` subclasses `BaseException`, as `KeyboardInterrupt` does, so it passes through `Map`'s per-item handler and through `Try`, `Retry`, `Coalesce` and `Timeout` unchanged; only `on=(Stop,)` or `on=(BaseException,)` catches it.
 It pickles with its flags.
 `Until` honours it (section 3); `Cycle` and `Recurrence` in pipekit-cycle will in #383.
+Under `opened` (section 8), a `Stop` that is `resumable` or `complete` counts as a clean end, so each operator is closed with `ok=True`.
 
 ```python
 # Shapes: one carrier per step
@@ -349,4 +350,41 @@ def step(x):
 loop = pk.Until(pk.Lambda(step), pk.Lambda(lambda x: False), max_iter=50)
 # 1 → 128, and loop.stop.reason == "past 100"
 x = loop(1)
+```
+
+## 8. Setup and teardown
+
+Built in phase P9 (#384), in `packages/pipekit-ops/src/pipekit_ops/core/_lifecycle.py` and on `Operator`, and exported from `pipekit_ops.core` and `pipekit_ops`.
+An operator that holds a resource for a run (a signal handler, a clock, an open file) overrides `open()` to acquire it and `close(ok)` to release it; both do nothing by default.
+`opened(op)` is a context manager that opens every operator of a pipeline before the block, parents before children and in the order they run, and on leaving closes those that opened, newest first.
+`ok` is `False` when the block raised, or ended on a `Stop` that is neither `resumable` nor `complete`.
+If an `open()` raises, the operators already opened are closed with `ok=False`, and the error propagates.
+
+`opened` finds the operators with `children()`, which returns the operators an operator holds directly.
+The default reads its public attributes in the order they were set, so a new container needs no code unless its children run in another order; `Graph` and `Cache` override it.
+Each instance is opened once, even when it sits in two places of a `Graph`.
+Under `Map` with a thread or process executor, the operators are opened in the calling process only.
+Calling an operator outside `opened` works as before, and neither method changes `get_config` or `pipeline_hash`.
+
+```python
+# Shapes: one carrier per step
+# user: an operator that holds a file for the run
+class Append(pk.Operator):
+    def __init__(self, path):
+        self.path = path
+
+    def open(self):
+        self._file = open(self.path, "a")
+
+    def close(self, ok):
+        self._file.close()
+
+    def _apply(self, x):
+        self._file.write(f"{x}\n")
+        return x
+
+# today (pipekit-ops)
+pipe = pk.Sequential([advance, Append("log.txt")])
+with pk.opened(pipe):
+    x = pk.Until(pipe, done, max_iter=100)(x0)
 ```

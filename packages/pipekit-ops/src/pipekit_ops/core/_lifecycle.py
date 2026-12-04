@@ -1,4 +1,4 @@
-"""`opened`, which sets up every operator of a pipeline before a run and tears it down after.
+"""`opened`, which sets up the operators of a pipeline for a run and tears them down.
 
 An operator that holds a resource for a run (a signal handler, a clock, an open
 file) overrides `Operator.open` and `Operator.close`. `opened` walks the
@@ -104,7 +104,7 @@ def _in_run_order(op: Operator) -> list[Operator]:
 
 
 def _close_all(done: list[Operator], *, ok: bool, raised: BaseException | None) -> None:
-    """Close ``done`` newest first; raise the first close error, or note it on ``raised``."""
+    """Close ``done`` newest first; raise the first close error, or note it."""
     first: Exception | None = None
     for each in reversed(done):
         try:

@@ -7,8 +7,8 @@ and `pipekit_ops.testing` from all of them.
   registry, `backend_of`, `to_backend`, `Signature`, `guard`, `is_traced`,
   `on_import` and `import_optional`.
 - `pipekit_ops.core`: `Operator`, `ConfigMixin`, `Sequential`, `Graph`,
-  `StatefulOperator`, `CarryState`, `Predictor`, `Stop`, `opened`, `pipe` and `compose`; and the
-  helpers for libraries that write operators (`nested_config`,
+  `StatefulOperator`, `CarryState`, `Predictor`, `Stop`, `opened`, `pipe` and
+  `compose`; and the helpers for libraries that write operators (`nested_config`,
   `require_operator`, `resolve_loaded`, `record_under`, `record_moves`).
 - `pipekit_ops.saving`: `dumps`, `loads`, `loads_sandboxed`, `pipeline_hash`
   with `stable_json` and `sha256_hex`, and the stores that `Cache` keeps its

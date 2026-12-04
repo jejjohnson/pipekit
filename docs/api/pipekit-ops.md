@@ -18,6 +18,7 @@ An area imports only from the ones before it, and `testing` from all of them ([O
 ## Core
 
 `pipekit_ops.core` has `Operator`, `Sequential`, `Graph`, the state primitives, the structural protocols and the composition helpers.
+`Stop` ends the loop around the operator that raises it, and `opened` calls `Operator.open` on every operator of a pipeline before a run and `Operator.close` after it, in the order given by `Operator.children`.
 It also has the helpers for libraries that write operators: `nested_config`, `require_operator`, `resolve_loaded`, `record_under` and `record_moves`.
 
 ::: pipekit_ops.core
