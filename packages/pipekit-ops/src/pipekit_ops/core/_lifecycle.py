@@ -32,8 +32,9 @@ def opened(op: Operator) -> Iterator[Operator]:
     is closed, newest first: with ``ok=True`` after a clean exit or a `Stop`
     that is ``resumable`` or ``complete``, and with ``ok=False`` after any
     other exception. Every operator is closed even when an earlier close
-    raises; the first such error then propagates, or, if the block itself
-    raised, is added as a note on that error.
+    raises, a `KeyboardInterrupt` or `SystemExit` included; the first such
+    error then propagates, or, if the block itself raised, is added as a
+    note on that error.
 
     Under `Map` with a thread or process executor, the operators are opened in
     the calling process only.
@@ -105,11 +106,11 @@ def _in_run_order(op: Operator) -> list[Operator]:
 
 def _close_all(done: list[Operator], *, ok: bool, raised: BaseException | None) -> None:
     """Close ``done`` newest first; raise the first close error, or note it."""
-    first: Exception | None = None
+    first: BaseException | None = None
     for each in reversed(done):
         try:
             each.close(ok)
-        except Exception as exc:
+        except BaseException as exc:  # a Ctrl-C in one close still closes the rest
             if first is None:
                 first = exc
     if first is None:
