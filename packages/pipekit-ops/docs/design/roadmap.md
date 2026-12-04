@@ -7,7 +7,7 @@ version: 0.1.0
 
 Ten phases, each a pull request or two.
 P1 to P5 have shipped, in pipekit-ops 0.2.1; P6 is still deferred.
-P7, the pipekit-ops part of P8 and P9 are built and not yet released; the pipekit-cycle part of P8 and P10 are proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
+P7, the pipekit-ops part of P8, P9 and P10 are built and not yet released; the pipekit-cycle part of P8 is proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
 
 | Phase | Status | Pull requests |
 |---|---|---|
@@ -20,7 +20,7 @@ P7, the pipekit-ops part of P8 and P9 are built and not yet released; the pipeki
 | P7 | built | #399 |
 | P8 | pipekit-ops part built; pipekit-cycle part proposed | #400 |
 | P9 | built | this change (no pull request yet) |
-| P10 | proposed | none yet |
+| P10 | built | this change (no pull request yet) |
 
 Each phase below keeps its gate table as it was written, then says briefly what was measured when it landed.
 The full numbers are in each pull request's description.
@@ -282,7 +282,7 @@ Measured (`tests/test_lifecycle.py`):
 - G9-5: `get_config` and `pipeline_hash` of every case of the gate A1 sweep are the same before and after `opened`.
 - Sweep (the fallback, built as a check of every container): for every case of the gate A1 sweep, plus `Branch`, `Switch`, `Coalesce` and a `Cache` with a `key`, the operators that `children()` returns are exactly those whose records the operator's `get_config()` nests, and `opened` opens and closes each once. A `Cache.children` that leaves out `key` fails it.
 
-## P10: run-level guards (proposed)
+## P10: run-level guards
 
 Two of sesmax-experiment's monitors read nothing of the model: `WatchdogMonitor`, a wall-clock budget for a whole run that stops it at the next chunk edge, and `SignalMonitor`, which notes a scheduler's `SIGTERM` and stops the run at the next edge so that a checkpoint can be written.
 They are the run-level partners of `Timeout`, which abandons one call.
@@ -303,6 +303,18 @@ Adds two pass-through operators to `pipekit_ops.operators`, next to `Timeout` an
 
 **Risk:** a signal handler can only be installed from the main thread, so `StopOnSignal` inside a `ThreadMap` worker cannot work.
 **Fallback:** it refuses at `open()` (G10-4), and its documentation says to put it in the outer loop.
+
+**Built in this change** (#385), with the fallback taken: both operators live in `pipekit_ops/operators/_flow.py` and pass their input through.
+`StopOnSignal` also refuses a call from another thread or process than the one that opened it, so a copy inside a `ThreadMap` or `ProcessMap` worker raises instead of never firing; never opened, it passes every input through.
+Its config is the signal names (`{"signals": ["SIGTERM", "SIGINT"]}`), and `Deadline`'s leaves out the clock, so a loaded copy reads `time.monotonic`.
+Measured (`tests/test_run_guards.py`):
+
+- G10-1: with a clock that reads 0 at `open()` and k s at call k, `Deadline(2.5)` returns its input (`is`) on calls 1 and 2 and raises on call 3 a `Stop` with `resumable=True`, the third input as its carrier, and the reason `"deadline of 2.5 s passed after 3 s"`.
+- G10-2: after `os.kill(os.getpid(), SIGTERM)`, the next call raises a resumable `Stop` whose reason names `SIGTERM`.
+- G10-3: after `opened` exits, normally or by a `ValueError`, the handlers of `SIGTERM` and `SIGINT` are the ones installed before.
+- G10-4: `StopOnSignal().open()` in another thread raises `ValueError`; so does a call from another thread while it is open.
+- G10-6: both pass `assert_round_trip`, and each has a case in the gate A1 sweep.
+- G10-5, a guard inside a `Cycle`, is checked in pipekit-cycle with #383.
 
 The rest of what sesmax-experiment built beside the operators belongs to pipekit-experiment, not here: a checkpoint store that writes each step under a temporary name, renames it when done and keeps the newest few and every N-th, a JSON-lines `MetricWriter` and a writer that fans out to several, and a manifest of package versions and the git commit.
 
