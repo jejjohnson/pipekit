@@ -15,6 +15,7 @@ The seams that a library satisfies without importing pipekit-cycle.
 ## Cycles
 
 `pipekit_cycle.cycles` steps a model through time, with the states the cycles carry and the adjoint specs.
+`Cycle` and `Recurrence` end early when their step raises `pipekit_ops.Stop`: they record it as `stop` (and `Cycle` the finished steps as `steps_done`) and return the stop's carrier with the state of the last finished step.
 
 The adjoint specs are a shared, declarative vocabulary for how gradients flow through the
 three nested rollouts of a differentiable DA system — the dynamics

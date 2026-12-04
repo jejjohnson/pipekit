@@ -7,7 +7,7 @@ version: 0.1.0
 
 Ten phases, each a pull request or two.
 P1 to P5 have shipped, in pipekit-ops 0.2.1; P6 is still deferred.
-P7, the pipekit-ops part of P8, P9 and P10 are built and not yet released; the pipekit-cycle part of P8 is proposed. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
+P7 to P10 are built: the pipekit-ops parts shipped in pipekit-ops 0.4.1, and the pipekit-cycle part of P8 is built and not yet released. P7 to P10 move into pipekit-ops what sesmax-experiment's chunked run loop had to build beside the operators (schedules, a stop that a loop can return, setup and teardown, and run-level guards).
 
 | Phase | Status | Pull requests |
 |---|---|---|
@@ -17,10 +17,10 @@ P7, the pipekit-ops part of P8, P9 and P10 are built and not yet released; the p
 | P4 | shipped | #216 |
 | P5 | shipped | #217 |
 | P6 | deferred | none yet |
-| P7 | built | #399 |
-| P8 | pipekit-ops part built; pipekit-cycle part proposed | #400 |
-| P9 | built | this change (no pull request yet) |
-| P10 | built | this change (no pull request yet) |
+| P7 | shipped | #399 |
+| P8 | built | #400 (pipekit-ops), this change (pipekit-cycle, no pull request yet) |
+| P9 | shipped | #412 |
+| P10 | shipped | #413 |
 
 Each phase below keeps its gate table as it was written, then says briefly what was measured when it landed.
 The full numbers are in each pull request's description.
@@ -239,7 +239,16 @@ pipekit-train's `should_stop` moving onto `Stop` is a separate change in that pa
 The fallback first written here (make `Stop` an `Exception`, and have `Retry`, `Try` and `Map(on_error=…)` re-raise it) is not needed, and pass-through tests check each case instead.
 
 **Built in this change** (#382), the pipekit-ops part: `Stop` in `pipekit_ops/core/_stop.py`, exported from `pipekit_ops.core` and `pipekit_ops` and recorded under `pipekit_ops`, and `Until`, which catches a `Stop` raised by `op` or `pred`, records it as `until.stop` and returns its carrier, with `until.stop` reset to `None` at the start of each call.
-The pipekit-cycle part (`Cycle` and `Recurrence`, G8-1, G8-3, G8-4 and G8-6) is #383, after a pipekit-ops release that holds `Stop`.
+The pipekit-cycle part (`Cycle` and `Recurrence`, G8-1, G8-3, G8-4 and G8-6) is #383, built after pipekit-ops 0.4.1, the release that holds `Stop`, which is pipekit-cycle's new floor.
+
+**Built in this change** (#383), the pipekit-cycle part: `Cycle` catches a `Stop` raised by its step, records it as `cycle.stop` and the finished steps as `cycle.steps_done`, and returns `(stop.carrier, state)` with the state of the last finished step; `Recurrence` does the same for a `Stop` raised by its step or its `condition_op`, leaving `converged` false. Both reset `stop` at the start of each call.
+Measured (`packages/pipekit-cycle/tests/test_cycle_stop.py`):
+
+- G8-1: a `Cycle` of 10 steps whose step raises at step 4 returns the stop's carrier and the state after step 3, with `cycle.steps_done == 3` and the reason given.
+- G8-3: the next call of the same `Cycle`, run to the end, has `cycle.stop is None` and `steps_done == 10`.
+- G8-4: a `ValueError` at step 4 propagates out of `Cycle` and `Recurrence` unchanged.
+- G8-6: `pipeline_hash` of a `Cycle` and a `Recurrence` is pinned at its value with `_cycle.py` at `79b28a4`, before and after a call that sets `cycle.stop`.
+- With `save_history=True`, a stop at step 4 leaves the history of steps 1 to 3; a `Recurrence` stopped at iteration 2 returns with `iters == 1` and `converged` false.
 Measured (`tests/test_stop.py`):
 
 - G8-2: `resumable` and `complete` reach the caught exception unchanged in every combination, and default to `False`.
@@ -314,7 +323,7 @@ Measured (`tests/test_run_guards.py`):
 - G10-3: after `opened` exits, normally or by a `ValueError`, the handlers of `SIGTERM` and `SIGINT` are the ones installed before.
 - G10-4: `StopOnSignal().open()` in another thread raises `ValueError`; so does a call from another thread while it is open.
 - G10-6: both pass `assert_round_trip`, and each has a case in the gate A1 sweep.
-- G10-5, a guard inside a `Cycle`, is checked in pipekit-cycle with #383.
+- G10-5 (with #383, in pipekit-cycle): under `opened` and with the fake clock, a `Cycle` of 10 steps whose step is `Sequential([op, Deadline(2.5)])` returns the state after step 2, the stop's carrier one step ahead, and `cycle.stop.resumable` true.
 
 The rest of what sesmax-experiment built beside the operators belongs to pipekit-experiment, not here: a checkpoint store that writes each step under a temporary name, renames it when done and keeps the newest few and every N-th, a JSON-lines `MetricWriter` and a writer that fans out to several, and a manifest of package versions and the git commit.
 
