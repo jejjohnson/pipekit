@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/jejjohnson/pipekit/compare/pipekit-jax-v0.4.1...pipekit-jax-v0.4.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **train, jax:** a PRNG key in a model round-trips through its weights ([#389](https://github.com/jejjohnson/pipekit/issues/389)) ([fdd1628](https://github.com/jejjohnson/pipekit/commit/fdd1628b7f7dfaa6f44c4a2e5ab58fd9cab335c0)), closes [#376](https://github.com/jejjohnson/pipekit/issues/376)
+
 ## [0.4.1](https://github.com/jejjohnson/pipekit/compare/pipekit-jax-v0.4.0...pipekit-jax-v0.4.1) (2026-11-26)
 
 

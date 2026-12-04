@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.0](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.3.4...pipekit-train-v0.4.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **train:** the build_batch_iter hook is removed from BatchSource and ArrayDataset. A dataset with its own reader passes that reader to TrainingLoop as an iterable of batches (geotoolz#848 moves the window dataset). A plain list given as dataset= is now read as a list of batches, not of samples; wrap samples in IterableDataset or ArrayDataset.
+
+### Features
+
+* **experiment:** one JSONLWriter and a FanoutWriter, in pipekit-experiment ([#397](https://github.com/jejjohnson/pipekit/issues/397)) ([2f834b2](https://github.com/jejjohnson/pipekit/commit/2f834b22993d103ecccf6727fab614fd797e5131))
+* **train:** optimizer_config takes clip_norm ([#392](https://github.com/jejjohnson/pipekit/issues/392)) ([7568691](https://github.com/jejjohnson/pipekit/commit/7568691f7827607196d642dca20fd15a93049f91)), closes [#391](https://github.com/jejjohnson/pipekit/issues/391)
+* **train:** return the best model with EarlyStopping(restore_best=True) ([#390](https://github.com/jejjohnson/pipekit/issues/390)) ([d1721f9](https://github.com/jejjohnson/pipekit/commit/d1721f981c1ef575ca1ec4693ad25c8e51d5a7f9))
+* **train:** the training loop takes any iterable of batches, replacing build_batch_iter ([#404](https://github.com/jejjohnson/pipekit/issues/404)) ([acafd31](https://github.com/jejjohnson/pipekit/commit/acafd315b11ac7582df1f199ccd27b421331e4d2)), closes [#367](https://github.com/jejjohnson/pipekit/issues/367)
+
+
+### Bug Fixes
+
+* **pipekit-train:** require pipekit-experiment 0.2.2, which holds MetricWriter ([#371](https://github.com/jejjohnson/pipekit/issues/371)) ([b7435d9](https://github.com/jejjohnson/pipekit/commit/b7435d92c947a1eff9c8387790acaff532eb4ab7))
+* **train, jax:** a PRNG key in a model round-trips through its weights ([#389](https://github.com/jejjohnson/pipekit/issues/389)) ([fdd1628](https://github.com/jejjohnson/pipekit/commit/fdd1628b7f7dfaa6f44c4a2e5ab58fd9cab335c0)), closes [#376](https://github.com/jejjohnson/pipekit/issues/376)
+* **train:** a run on a streaming dataset resumes where it stopped ([#403](https://github.com/jejjohnson/pipekit/issues/403)) ([9b83d1e](https://github.com/jejjohnson/pipekit/commit/9b83d1e6e517610c03ec3a6f35b973c11f95d9f9)), closes [#366](https://github.com/jejjohnson/pipekit/issues/366)
+* **train:** dataset_hash covers the validation set ([#401](https://github.com/jejjohnson/pipekit/issues/401)) ([25d8ea4](https://github.com/jejjohnson/pipekit/commit/25d8ea44d57bcb81e767271da59cef3d3b4689a7)), closes [#368](https://github.com/jejjohnson/pipekit/issues/368)
+* **train:** the Equinox optimiser sees the trainable leaves only ([#378](https://github.com/jejjohnson/pipekit/issues/378)) ([392a129](https://github.com/jejjohnson/pipekit/commit/392a129a9bbcb2b606faf0207f5b5aed3c5511c8)), closes [#375](https://github.com/jejjohnson/pipekit/issues/375)
+
 ## [0.3.4](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.3.3...pipekit-train-v0.3.4) (2026-12-02)
 
 
