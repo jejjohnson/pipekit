@@ -148,6 +148,20 @@ def test_every_close_runs_when_one_fails():
     assert log[3:] == ["close c True", "close b True", "close a True"]
 
 
+class InterruptedClose(Rec):
+    def close(self, ok: bool) -> None:
+        super().close(ok)
+        raise KeyboardInterrupt
+
+
+def test_a_keyboard_interrupt_in_one_close_still_closes_the_rest():
+    log: list[str] = []
+    pipe = Sequential([Rec("a", log), InterruptedClose("b", log)])
+    with pytest.raises(KeyboardInterrupt), opened(pipe):
+        pass
+    assert log == ["open a", "open b", "close b True", "close a True"]
+
+
 def test_a_close_error_is_noted_on_the_error_of_the_block():
     log: list[str] = []
     with (
