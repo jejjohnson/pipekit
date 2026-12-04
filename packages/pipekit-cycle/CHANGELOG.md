@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/jejjohnson/pipekit/compare/pipekit-cycle-v0.3.1...pipekit-cycle-v0.3.2) (2026-12-04)
+
+
+### Features
+
+* **cycle:** Cycle and Recurrence return early on Stop with the last finished state ([#414](https://github.com/jejjohnson/pipekit/issues/414)) ([7d81c2e](https://github.com/jejjohnson/pipekit/commit/7d81c2e3458be98ea2814cfaa581655cedd5ed3c)), closes [#383](https://github.com/jejjohnson/pipekit/issues/383)
+
 ## [0.3.1](https://github.com/jejjohnson/pipekit/compare/pipekit-cycle-v0.3.0...pipekit-cycle-v0.3.1) (2026-11-26)
 
 
