@@ -134,6 +134,45 @@ def test_a_call_from_another_thread_than_the_opener_raises():
     assert "outer loop" in str(errors[0])
 
 
+def test_a_signal_named_twice_still_restores_the_original_handler():
+    def mine(signum, frame):
+        return None
+
+    previous = signal.signal(signal.SIGTERM, mine)
+    try:
+        guard = StopOnSignal(["SIGTERM", "SIGTERM", signal.SIGTERM])
+        assert guard.signals == (signal.SIGTERM,)
+        with opened(guard):
+            pass
+        assert signal.getsignal(signal.SIGTERM) is mine
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def test_a_failed_open_puts_back_the_handlers_it_installed(monkeypatch):
+    def mine(signum, frame):
+        return None
+
+    previous = signal.signal(signal.SIGTERM, mine)
+    real = signal.signal
+
+    def refuse_sigint(signum, handler):
+        if signum == signal.SIGINT and handler is not signal.default_int_handler:
+            raise OSError("refused")
+        return real(signum, handler)
+
+    try:
+        guard = StopOnSignal(["SIGTERM", "SIGINT"])
+        monkeypatch.setattr(signal, "signal", refuse_sigint)
+        with pytest.raises(OSError, match="refused"), opened(guard):
+            pytest.fail("the block must not run")
+        assert signal.getsignal(signal.SIGTERM) is mine
+        assert guard(1) == 1  # not open: passes through
+    finally:
+        monkeypatch.undo()
+        signal.signal(signal.SIGTERM, previous)
+
+
 def test_stop_on_signal_never_opened_passes_through():
     assert StopOnSignal()(5) == 5
 
@@ -144,7 +183,9 @@ def test_stop_on_signal_takes_names_numbers_and_members():
     assert guard.get_config() == {"signals": ["SIGTERM", "SIGINT"]}
 
 
-@pytest.mark.parametrize("signals", [[], ["SIGNOPE"], [10_000]])
+@pytest.mark.parametrize(
+    "signals", [[], ["SIGNOPE"], [10_000], ["SIGKILL"], ["SIGSTOP"]]
+)
 def test_stop_on_signal_refuses_bad_signals(signals):
     with pytest.raises(ValueError):
         StopOnSignal(signals)

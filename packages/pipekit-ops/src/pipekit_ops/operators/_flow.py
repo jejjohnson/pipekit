@@ -570,8 +570,9 @@ class StopOnSignal(Operator):
             names such as ``"SIGTERM"``.
 
     Raises:
-        ValueError: ``signals`` is empty or names an unknown signal; or
-            `open`, or a call, is made from the wrong thread or process.
+        ValueError: ``signals`` is empty, or names an unknown signal or one
+            that cannot be caught (``SIGKILL``, ``SIGSTOP``); or `open`, or a
+            call, is made from the wrong thread or process.
         Stop: At call time, after a signal, with ``resumable=True`` and the
             input as its carrier.
 
@@ -602,7 +603,8 @@ class StopOnSignal(Operator):
     ) -> None:
         if not signals:
             raise ValueError("StopOnSignal.signals must name at least one signal")
-        self.signals = tuple(_as_signal(s) for s in signals)
+        # a signal named twice would save our own handler as the previous one
+        self.signals = tuple(dict.fromkeys(_as_signal(s) for s in signals))
         self._received: signal.Signals | None = None
         self._previous: dict[signal.Signals, Any] = {}
         self._opened_by: tuple[int, int] | None = None
@@ -613,6 +615,9 @@ class StopOnSignal(Operator):
     def open(self) -> None:
         """Install the handlers that note a signal.
 
+        If installing one fails, those already installed are put back before
+        the error propagates.
+
         Raises:
             ValueError: Not called from the main thread.
         """
@@ -622,9 +627,13 @@ class StopOnSignal(Operator):
                 "runs signal handlers; put StopOnSignal in the outer loop."
             )
         self._received = None
+        try:
+            for each in self.signals:
+                self._previous[each] = signal.signal(each, self._note)
+        except BaseException:
+            self.close(ok=False)  # put back the handlers already installed
+            raise
         self._opened_by = (os.getpid(), threading.get_ident())
-        for each in self.signals:
-            self._previous[each] = signal.signal(each, self._note)
 
     def close(self, ok: bool) -> None:
         """Put the previous handlers back."""
@@ -654,8 +663,17 @@ class StopOnSignal(Operator):
 def _as_signal(value: signal.Signals | int | str) -> signal.Signals:
     """``value`` as a `signal.Signals`."""
     try:
-        if isinstance(value, str):
-            return signal.Signals[value]
-        return signal.Signals(value)
+        found = (
+            signal.Signals[value] if isinstance(value, str) else signal.Signals(value)
+        )
     except (KeyError, ValueError):
         raise ValueError(f"StopOnSignal: unknown signal {value!r}") from None
+    if found in _UNCATCHABLE:
+        raise ValueError(f"StopOnSignal: {found.name} cannot be caught")
+    return found
+
+
+#: signals no handler can be installed for
+_UNCATCHABLE = frozenset(
+    getattr(signal, name) for name in ("SIGKILL", "SIGSTOP") if hasattr(signal, name)
+)
