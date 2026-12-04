@@ -352,4 +352,4 @@ record_under(
 )
 record_moves(__name__, *_FORMER)
 
-__version__ = "0.4.1"  # x-release-please-version
+__version__ = "0.4.2"  # x-release-please-version
