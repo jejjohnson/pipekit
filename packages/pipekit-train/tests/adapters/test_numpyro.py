@@ -23,7 +23,8 @@ import numpyro
 import numpyro.distributions as dist
 from pipekit_ops import Operator
 from pipekit_train import MSE, IterableDataset, TrainingLoop
-from pipekit_train.backends._bayes import NumpyroPredictiveOp, NumpyroTask, materialize
+from pipekit_train.backends._batches import whole_split
+from pipekit_train.backends._bayes import NumpyroPredictiveOp, NumpyroTask
 
 
 # --- fixtures -------------------------------------------------------------
@@ -221,7 +222,7 @@ def test_svi_compiled_elbo_matches_the_uncompiled_path() -> None:
     optax = pytest.importorskip("optax")
 
     max_steps = 50
-    x, y = materialize(_linreg_dataset())
+    x, y = whole_split(_linreg_dataset())
     guide = AutoNormal(_model)
     # The adapter splits the seed once before init, so the same split is used here.
     _, init_key = jax.random.split(jax.random.key(0))
@@ -564,3 +565,76 @@ def test_an_iterable_of_batches_is_refused_with_the_fix():
     batches = [(np.zeros((4, 1)), np.zeros(4))]
     with pytest.raises(TypeError, match="TrainingDataset"):
         model_args(task, batches)  # type: ignore[arg-type]
+
+
+# --- the whole split (whole_split) ------------------------------------------
+
+
+def test_whole_split_reads_an_array_dataset_with_one_index() -> None:
+    from pipekit_train.data import ArrayDataset
+
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(50, 3)).astype(np.float32)
+    y = rng.normal(size=(50,)).astype(np.float32)
+    xs, ys = whole_split(ArrayDataset(x, y))
+    np.testing.assert_array_equal(xs, x)
+    np.testing.assert_array_equal(ys, y)
+    samples = whole_split(_linreg_dataset(n=10))
+    np.testing.assert_array_equal(
+        samples[0], np.stack([sx for sx, _ in _linreg_dataset(n=10)])
+    )
+
+
+def test_whole_split_stacks_pytree_inputs_leaf_by_leaf() -> None:
+    from pipekit_train.data import ArrayDataset
+
+    x = {"a": np.ones((10, 8), np.float32), "b": np.zeros((10, 2), np.float32)}
+    xs, ys = whole_split(ArrayDataset(x, np.arange(10.0)))
+    assert {k: v.shape for k, v in xs.items()} == {"a": (10, 8), "b": (10, 2)}
+    streamed = IterableDataset(
+        source=[({"a": x["a"][i], "b": x["b"][i]}, float(i)) for i in range(10)],
+        content_hash="dict-inputs",
+    )
+    xs, ys = whole_split(streamed)
+    assert {k: v.shape for k, v in xs.items()} == {"a": (10, 8), "b": (10, 2)}
+    assert ys.shape == (10,)
+
+
+def test_whole_split_of_an_empty_dataset_raises() -> None:
+    with pytest.raises(ValueError, match="no"):
+        whole_split(IterableDataset(source=[], content_hash="empty"))
+
+
+def _dict_model(x: Any, y: Any = None) -> None:
+    w = numpyro.sample("w", dist.Normal(0.0, 5.0))
+    b = numpyro.sample("b", dist.Normal(0.0, 5.0))
+    mu = w * x["slope"][..., 0] + b + 0.0 * x["offset"][..., 0]
+    numpyro.sample("obs", dist.Normal(mu, 0.1), obs=y)
+
+
+@pytest.mark.parametrize("backend", ["numpyro-svi", "numpyro-mcmc", "blackjax"])
+def test_a_dict_input_dataset_fits(backend: str) -> None:
+    from pipekit_train.data import ArrayDataset
+
+    rng = np.random.default_rng(0)
+    slope = rng.uniform(-1.0, 1.0, size=(64, 1)).astype(np.float32)
+    x = {"slope": slope, "offset": np.zeros((64, 1), np.float32)}
+    y = (2.0 * slope[:, 0] + 1.0).astype(np.float32)
+    task: Any = NumpyroTask(
+        _dict_model, predictive_site="obs", num_warmup=50, num_samples=50
+    )
+    if backend == "blackjax":
+        from pipekit_train.backends.blackjax import BlackjaxTask
+
+        task = BlackjaxTask(numpyro_task=task, num_warmup=50)
+    model_op, artifact = TrainingLoop(
+        model_op=_DummyModelOp(),
+        dataset=ArrayDataset(x, y),
+        task=task,
+        backend=backend,
+        max_steps=200,
+        seed=0,
+    ).run()
+    assert artifact.backend_info["backend"] == backend
+    draws = model_op.predictive_draws(x)
+    assert draws["obs"].shape[-1] == 64

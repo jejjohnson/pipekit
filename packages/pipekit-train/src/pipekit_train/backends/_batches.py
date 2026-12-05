@@ -96,6 +96,51 @@ def eval_batches(dataset: Any, batch_size: int) -> Iterator[tuple[Any, Any]]:
         yield stack_pairs(batch)
 
 
+def whole_split(dataset: Any) -> tuple[Any, Any]:
+    """The whole of a dataset as one ``(x, y)`` batch, for full-batch methods.
+
+    A dataset with a ``rows(indices)`` method and a length (`ArrayDataset`) is
+    read with one index; any other is iterated once and its samples stacked
+    leaf by leaf with `stack_pairs`, so a sample whose input is a pytree (a
+    dict, a tuple) gives a pytree of arrays with the leading axis N.
+
+    Args:
+        dataset: A `TrainingDataset` of ``(x, y)`` samples.
+
+    Returns:
+        ``(x, y)`` whose leaves have the leading axis N, as NumPy arrays (or
+        the dataset's own arrays, through ``rows``).
+
+    Raises:
+        ValueError: If the dataset holds no samples.
+    """
+    rows = getattr(dataset, "rows", None)
+    if callable(rows) and is_indexable(dataset):
+        if len(dataset) == 0:
+            raise ValueError("dataset yielded no (x, y) pairs.")
+        return rows(np.arange(len(dataset)))
+    # One pass: a streaming dataset may not be iterable twice.
+    samples = [(x, y) for x, y in dataset]
+    if not samples:
+        raise ValueError("dataset yielded no (x, y) pairs.")
+    return stack_pairs(samples)
+
+
+def whole_split_unpaired(dataset: Any) -> Any:
+    """The whole of a dataset of single items, stacked leaf by leaf.
+
+    The unsupervised counterpart of `whole_split`, for a dataset that yields
+    one item per sample rather than an ``(x, y)`` pair.
+
+    Raises:
+        ValueError: If the dataset holds no items.
+    """
+    items = list(dataset)
+    if not items:
+        raise ValueError("dataset yielded no items.")
+    return _stack(items)
+
+
 class BatchSource:
     """Training batches of ``(x, y)``, with a saveable position.
 
