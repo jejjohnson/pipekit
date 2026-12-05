@@ -19,8 +19,6 @@ pytest.importorskip("equinox")
 pytest.importorskip("optax")
 pytest.importorskip("jax")
 pytest.importorskip("orbax.checkpoint")
-pytest.importorskip("grain")
-
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -201,13 +199,13 @@ def test_sharded_checkpoint_roundtrip() -> None:
 # --- End-to-end sharded training -----------------------------------------
 
 
-@pytest.mark.parametrize("dataset_kind", ["grain", "streaming"])
+@pytest.mark.parametrize("dataset_kind", ["indexable", "streaming"])
 def test_sharded_training_converges(dataset_kind: str) -> None:
     from pipekit_train.backends.equinox import run as equinox_run
 
     spec = _spec()
     pairs = _pairs(n=64)
-    if dataset_kind == "grain":
+    if dataset_kind == "indexable":
         dataset: TrainingDataset = _IndexableDataset(pairs)
     else:
         dataset = IterableDataset(source=pairs, content_hash="synth-64")

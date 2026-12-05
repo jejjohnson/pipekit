@@ -11,8 +11,8 @@ import jax.numpy as jnp
 
 from pipekit_train.backends import _common
 from pipekit_train.backends._batches import (
-    _jsonify_grain_state,
-    _unjsonify_grain_state,
+    _jsonify_state,
+    _unjsonify_state,
 )
 from pipekit_train.backends.equinox._sharding import ShardingSpec, _shard_pytree
 from pipekit_train.losses import call_loss
@@ -228,8 +228,8 @@ def save_state(
         mngr: Orbax checkpoint manager.
         state: Current ``TrainState``.
         step: Step number.
-        data_iter_state: Optional state dict from
-            ``grain_iterator.get_state()``. When provided, it's
+        data_iter_state: Optional state dict from the batch source's
+            ``get_state()``. When provided, it's
             persisted as a JSON side-car next to the Orbax checkpoint
             (``<directory>/<step>/data_iter.json``) so resume-from-
             checkpoint restores byte-identical data-iter position
@@ -253,11 +253,11 @@ def save_state(
         step_dir = Path(os.fspath(mngr.directory)) / str(step)
         step_dir.mkdir(parents=True, exist_ok=True)
         # Per-process side-car: under multi-host sharding each process owns a
-        # distinct data shard and so a distinct Grain iterator state. A single
+        # distinct data shard and so a distinct reader position. A single
         # shared file would let the last writer win and every process would
         # then resume from the wrong position. Key it by process index.
         (step_dir / f"data_iter_{jax.process_index()}.json").write_text(
-            json.dumps(_jsonify_grain_state(data_iter_state), sort_keys=True)
+            json.dumps(_jsonify_state(data_iter_state), sort_keys=True)
         )
 
 
@@ -273,7 +273,7 @@ def restore_state(
         ``None`` when no side-car was written at the checkpoint step
         (e.g. a checkpoint written by an earlier pipekit-train
         without the iterator-state extension). When non-``None`` the
-        caller passes it to ``grain_iterator.set_state(state)`` to
+        caller passes it to the batch source's ``set_state(state)`` to
         resume the data stream byte-identically. See #17.
     """
     import json
@@ -294,7 +294,7 @@ def restore_state(
         side_car = step_dir / "data_iter.json"
     data_iter_state: Any | None = None
     if side_car.exists():
-        data_iter_state = _unjsonify_grain_state(json.loads(side_car.read_text()))
+        data_iter_state = _unjsonify_state(json.loads(side_car.read_text()))
 
     return (
         cast(TrainState, eqx.combine(restored, static)),

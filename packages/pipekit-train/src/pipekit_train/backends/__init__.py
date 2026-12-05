@@ -1,7 +1,7 @@
 """The backends that `TrainingLoop` runs, one area each, behind its extra.
 
 - ``pipekit-train[equinox]``: `pipekit_train.backends.equinox`, the reference
-  implementation (Equinox, Optax, Orbax and Grain).
+  implementation (Equinox, Optax and Orbax).
 - ``pipekit-train[numpyro]``: `pipekit_train.backends.numpyro`, SVI and NUTS
   (`run_svi`, `run_mcmc`).
 - ``pipekit-train[blackjax]``: `pipekit_train.backends.blackjax`, NUTS from

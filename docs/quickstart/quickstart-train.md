@@ -19,10 +19,10 @@ The README has the install commands. This is what each extra adds and when it is
 | Extra | What it adds | When you need it |
 | --- | --- | --- |
 | *(none)* | pipekit-ops | the protocols, datasets, losses, callbacks, writers and sweeps; no backend |
-| `equinox` | equinox, optax, jax, grain, orbax-checkpoint, jaxtyping | `backend="equinox"`, the reference backend |
+| `equinox` | equinox, optax, jax, orbax-checkpoint, jaxtyping | `backend="equinox"`, the reference backend |
 | `numpyro` | numpyro, optax | `backend="numpyro-svi"` and `backend="numpyro-mcmc"` |
 | `blackjax` | blackjax, numpyro, optax | `backend="blackjax"`, with NumPyro as the bridge from a model to its log-density |
-| `keras` | keras, jax, grain, orbax-checkpoint, numpy | `backend="keras"`: Keras 3's `compile` and `fit` on JAX (an Equinox model also needs `equinox`) |
+| `keras` | keras, jax, orbax-checkpoint, numpy | `backend="keras"`: Keras 3's `compile` and `fit` on JAX (an Equinox model also needs `equinox`) |
 | `cycle` | pipekit-cycle | the forward models and cycles that `SimulationDataset` runs |
 | `experiment` | pipekit-experiment | a real `TrainingArtifact` from `run()`, `Checkpoint(registry=...)` and `LogToExperiment` |
 | `cache` | zarr | `CachedDataset` on a local directory |
@@ -46,7 +46,7 @@ uv run --group train-extras pytest packages/pipekit-train/tests
 ```mermaid
 flowchart TD
     U[your emulators, amortized posteriors, Bayesian fits] --> T[pipekit-train<br/>TrainingLoop, datasets, sweeps, callbacks]
-    T --> B[backends, behind extras<br/>Equinox + optax + Orbax + Grain, NumPyro, BlackJAX, Keras 3]
+    T --> B[backends, behind extras<br/>Equinox + optax + Orbax, NumPyro, BlackJAX, Keras 3]
     T -.->|cycle extra| C[pipekit-cycle<br/>forward models and cycles]
     T -.->|experiment extra| E[pipekit-experiment<br/>artifacts, registries, trackers]
     T --> O[pipekit-ops<br/>Operator, StatefulOperator, CarryState, hashing]
@@ -337,7 +337,7 @@ The `backend=` string of `TrainingLoop` names the area that trains, which the lo
 
 ### Datasets are hashed, not just iterated
 
-A `TrainingDataset` yields `(input, target)` pairs and has a `content_hash()`, which goes into the training artifact. `IterableDataset` wraps any iterable with a hash you supply, because we cannot introspect an arbitrary source. `SimulationDataset` draws inputs from a prior operator, runs the forward model (one step, or a whole `Cycle` rollout), and can push the output through an observation operator. Each sample gets its own seed, and `with_split("val")` moves to a disjoint block of seeds (80/10/10), so splits never overlap. Its hash covers the class and config of the forward model, the cycle and the observation operator, the forward model's `state_signature` and `dt`, the prior's config, `n_samples`, the seed, the split, the cycle's initial state and `simulator_version`. A Python function cannot be hashed reliably, so pass `simulator_version=` and change it when the simulator changes; the hash warns once when the forward model wraps a function or has no `get_config`, and no version is set. `CachedDataset` writes the pairs to zarr on the first pass, keyed by the source's hash, so a second run, on this machine or another, reads the cache instead of simulating again. On the Equinox backend an indexable dataset is shuffled and batched by Grain, and a streaming one is read in order.
+A `TrainingDataset` yields `(input, target)` pairs and has a `content_hash()`, which goes into the training artifact. `IterableDataset` wraps any iterable with a hash you supply, because we cannot introspect an arbitrary source. `SimulationDataset` draws inputs from a prior operator, runs the forward model (one step, or a whole `Cycle` rollout), and can push the output through an observation operator. Each sample gets its own seed, and `with_split("val")` moves to a disjoint block of seeds (80/10/10), so splits never overlap. Its hash covers the class and config of the forward model, the cycle and the observation operator, the forward model's `state_signature` and `dt`, the prior's config, `n_samples`, the seed, the split, the cycle's initial state and `simulator_version`. A Python function cannot be hashed reliably, so pass `simulator_version=` and change it when the simulator changes; the hash warns once when the forward model wraps a function or has no `get_config`, and no version is set. `CachedDataset` writes the pairs to zarr on the first pass, keyed by the source's hash, so a second run, on this machine or another, reads the cache instead of simulating again. An indexable dataset is shuffled and batched by pipekit-train's own batcher, with one index per batch for an `ArrayDataset`, and a streaming one is read in order. A Grain pipeline, or any other iterable of `(input, target)` batches, can be passed as the dataset instead; Grain is not a dependency of pipekit-train.
 
 ### Losses, callbacks and writers are protocols
 

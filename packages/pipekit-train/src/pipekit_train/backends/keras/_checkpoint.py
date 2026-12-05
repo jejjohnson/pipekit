@@ -21,8 +21,8 @@ import numpy as np
 from pipekit_train.backends import _common
 from pipekit_train.backends._batches import (
     BatchSource,
-    _jsonify_grain_state,
-    _unjsonify_grain_state,
+    _jsonify_state,
+    _unjsonify_state,
 )
 
 
@@ -150,7 +150,7 @@ def save(
         step_dir = Path(os.fspath(mngr.directory)) / str(step)
         step_dir.mkdir(parents=True, exist_ok=True)
         (step_dir / "data_iter.json").write_text(
-            json.dumps(_jsonify_grain_state(data_state), sort_keys=True)
+            json.dumps(_jsonify_state(data_state), sort_keys=True)
         )
 
 
@@ -180,5 +180,5 @@ def restore(mngr: Any, model: Any) -> tuple[int, Any] | None:
     side_car = Path(os.fspath(mngr.directory)) / str(step) / "data_iter.json"
     data_state = None
     if side_car.exists():
-        data_state = _unjsonify_grain_state(json.loads(side_car.read_text()))
+        data_state = _unjsonify_state(json.loads(side_car.read_text()))
     return int(step), data_state

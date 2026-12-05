@@ -1,4 +1,4 @@
-"""The Equinox backend: Equinox, Optax, Orbax and Grain (``[equinox]``).
+"""The Equinox backend: Equinox, Optax and Orbax (``[equinox]``).
 
 `run(loop)` trains end to end. It synthesises a `TrainTask` from a `pipekit_train.Loss`
 when the loop has none, builds the optimiser from ``optimizer_config``, runs

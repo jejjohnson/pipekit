@@ -223,7 +223,7 @@ pipekit is in the Core layer of the [GeoStack](https://github.com/jejjohnson/geo
 |---|---|
 | Arrays, and the standard every backend meets | the [Array API standard](https://data-apis.org/array-api/latest/), [array-api-compat](https://github.com/data-apis/array-api-compat), [NumPy](https://numpy.org/), [JAX](https://github.com/jax-ml/jax), [CuPy](https://cupy.dev/), [PyTorch](https://pytorch.org/), [dask](https://www.dask.org/) |
 | Labelled arrays, estimators and named contractions | [xarray](https://xarray.dev/), [scikit-learn](https://scikit-learn.org/), [einx](https://github.com/fferflo/einx) |
-| Models, optimisers and training | [Equinox](https://github.com/patrick-kidger/equinox), [optax](https://github.com/google-deepmind/optax), [Grain](https://github.com/google/grain), [Orbax](https://github.com/google/orbax) |
+| Models, optimisers and training | [Equinox](https://github.com/patrick-kidger/equinox), [optax](https://github.com/google-deepmind/optax), [Orbax](https://github.com/google/orbax) |
 | Bayesian inference | [NumPyro](https://github.com/pyro-ppl/numpyro), [BlackJAX](https://github.com/blackjax-devs/blackjax) |
 | Run tracking and orchestration | [DVC](https://dvc.org/), [Hydra](https://hydra.cc/), [Metaflow](https://metaflow.org/) |
 | Parallel execution | the standard library's [`concurrent.futures`](https://docs.python.org/3/library/concurrent.futures.html) and [`asyncio`](https://docs.python.org/3/library/asyncio.html), and any executor that meets their protocol |

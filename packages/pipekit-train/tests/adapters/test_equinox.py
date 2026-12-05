@@ -34,6 +34,7 @@ from pipekit_train import (
     EarlyStopping,
     IterableDataset,
     JSONLWriter,
+    TrainingDataset,
     TrainingLoop,
 )
 from pipekit_train.backends.equinox import (
@@ -841,8 +842,58 @@ def test_a_streaming_run_resumes_to_the_uninterrupted_weights(tmp_path, kind):
         assert dataset.log == ["restore 40"]
 
 
-def test_batch_source_grain_get_state_is_dict():
-    """BatchSource over an indexable dataset returns a Grain state
+class _NoRows(TrainingDataset):
+    """Indexable, without ``rows``: read by the built-in batcher row by row."""
+
+    forbid_in_yaml = True
+    __config_mixin_auto__ = False
+
+    def __init__(self, pairs: list[Any]) -> None:
+        super().__init__()
+        self._pairs = pairs
+
+    def __len__(self) -> int:
+        return len(self._pairs)
+
+    def __getitem__(self, i: int) -> Any:
+        return self._pairs[i]
+
+    def __iter__(self):
+        return iter(self._pairs)
+
+    def content_hash(self) -> str:
+        return "no-rows-50"
+
+
+def test_an_indexable_run_resumes_to_the_uninterrupted_weights(tmp_path):
+    """No ``rows``: 10 steps at once, or 5, a checkpoint, and 5 more."""
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(50, 1)).astype(np.float32)
+    pairs = list(zip(xs, 2.0 * xs + 1.0, strict=True))
+
+    def run(max_steps: int, directory: Any) -> Any:
+        trained, _ = TrainingLoop(
+            model_op=EquinoxModelOp(_toy_mlp(jax.random.key(0))),
+            dataset=_NoRows(pairs),
+            loss=MSE(),
+            optimizer_config={"name": "adam", "learning_rate": 1e-2},
+            max_steps=max_steps,
+            batch_size=8,  # 6 batches an epoch: steps 7 to 10 are in the second
+            backend="equinox",
+            checkpoint_dir=directory,
+            eval_every_n_steps=5,
+        ).run()
+        return jax.tree.leaves(eqx.filter(trained.module, eqx.is_array))
+
+    uninterrupted = run(10, None)
+    run(5, str(tmp_path))
+    resumed = run(10, str(tmp_path))
+    for a, b in zip(uninterrupted, resumed, strict=True):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+
+
+def test_batch_source_indexable_get_state_is_dict():
+    """BatchSource over an indexable dataset returns its position as a
     dict from get_state() and round-trips through set_state()."""
     from pipekit_train import TrainingDataset
     from pipekit_train.backends.equinox._batches import _BatchSource
@@ -873,12 +924,12 @@ def test_batch_source_grain_get_state_is_dict():
     assert isinstance(state, dict)
     # Round-trip through json+base64 (mirrors the side-car path).
     from pipekit_train.backends.equinox._state import (
-        _jsonify_grain_state,
-        _unjsonify_grain_state,
+        _jsonify_state,
+        _unjsonify_state,
     )
 
-    serialized = _jsonify_grain_state(state)
-    deserialized = _unjsonify_grain_state(serialized)
+    serialized = _jsonify_state(state)
+    deserialized = _unjsonify_state(serialized)
     src2 = _BatchSource(_Tiny(), batch_size=2, seed=0)
     src2.set_state(deserialized)
     # Both iterators should now yield identical batches.

@@ -70,6 +70,9 @@ dev = [
 # new diagnostics once it can see these libraries.
 train-extras = [
     "pipekit-train[equinox,numpyro,blackjax,cache,keras]",
+    # Grain is no dependency of pipekit-train; its tests train on a Grain
+    # pipeline given as an iterable of batches, as the docs show.
+    "grain>=0.2",
 ]
 lint = [
     "ruff>=0.15.11",
@@ -94,6 +97,8 @@ docs = [
     "matplotlib>=3.10.8",
     "watermark>=2.4",
     "pygments>=2.19,<2.22",
+    # The pipekit-train recipes that feed TrainingLoop from a Grain pipeline.
+    "grain>=0.2",
 ]
 
 [tool.ruff]

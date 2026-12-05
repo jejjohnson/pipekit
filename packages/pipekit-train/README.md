@@ -53,7 +53,7 @@ trained, artifact = loop.run()
 bayes_loop = TrainingLoop(Identity(), passes, task=task, backend="numpyro-mcmc")
 ```
 
-None of it is a new trainer. `TrainingLoop` and `HyperSweep` are [pipekit-ops](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-ops) `StatefulOperator`s, the datasets and losses are `Operator`s, and the content hashes come from `pipekit_ops.saving`, so a training run composes, hashes and serialises like any other pipekit step. The `equinox` backend trains an [Equinox](https://github.com/patrick-kidger/equinox) module with an [optax](https://github.com/google-deepmind/optax) optimiser, reads its batches through [Grain](https://github.com/google/grain) and checkpoints with [Orbax](https://github.com/google/orbax). `numpyro-svi` and `numpyro-mcmc` fit a [NumPyro](https://github.com/pyro-ppl/numpyro) model with NumPyro's own SVI and NUTS, and `blackjax` samples the same model with the NUTS of [BlackJAX](https://github.com/blackjax-devs/blackjax). `keras` trains with [Keras 3](https://github.com/keras-team/keras)'s own `compile` and `fit` on JAX: a Keras model wrapped in a `KerasModelOp`, or an Equinox model, which comes back in the wrapper it was given. Each backend sits behind its own extra and is imported only when a loop runs it, so importing pipekit-train imports none of them.
+None of it is a new trainer. `TrainingLoop` and `HyperSweep` are [pipekit-ops](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-ops) `StatefulOperator`s, the datasets and losses are `Operator`s, and the content hashes come from `pipekit_ops.saving`, so a training run composes, hashes and serialises like any other pipekit step. The `equinox` backend trains an [Equinox](https://github.com/patrick-kidger/equinox) module with an [optax](https://github.com/google-deepmind/optax) optimiser, shuffles and batches with its own batcher and checkpoints with [Orbax](https://github.com/google/orbax). `numpyro-svi` and `numpyro-mcmc` fit a [NumPyro](https://github.com/pyro-ppl/numpyro) model with NumPyro's own SVI and NUTS, and `blackjax` samples the same model with the NUTS of [BlackJAX](https://github.com/blackjax-devs/blackjax). `keras` trains with [Keras 3](https://github.com/keras-team/keras)'s own `compile` and `fit` on JAX: a Keras model wrapped in a `KerasModelOp`, or an Equinox model, which comes back in the wrapper it was given. Each backend sits behind its own extra and is imported only when a loop runs it, so importing pipekit-train imports none of them.
 
 pipekit-train is one package of the pipekit workspace; the [workspace README](https://github.com/jejjohnson/pipekit/blob/main/README.md) introduces the others.
 
@@ -100,7 +100,7 @@ pip install \
   "pipekit-train @ git+https://github.com/jejjohnson/pipekit.git@pipekit-array-v0.3.1#subdirectory=packages/pipekit-train"
 ```
 
-Nine extras add the rest. Four are backends: `equinox` for the reference backend (Equinox, optax, JAX, Grain, Orbax and jaxtyping), `numpyro` for `numpyro-svi` and `numpyro-mcmc` (NumPyro and optax), `blackjax` for `blackjax` (BlackJAX, with NumPyro as the bridge from a model to its log-density), and `keras` for the Keras backend (Keras 3, JAX, Grain and Orbax; an Equinox model also needs `equinox`). `cycle` brings pipekit-cycle's forward models and cycles, and `experiment` brings pipekit-experiment's `TrainingArtifact`, registries and trackers; with either, name that package at the same tag too. `cache`, `s3` and `gcs` are for `CachedDataset` (zarr, plus fsspec with s3fs or gcsfs). The quickstart needs `equinox` and `cycle`.
+Nine extras add the rest. Four are backends: `equinox` for the reference backend (Equinox, optax, JAX, Orbax and jaxtyping), `numpyro` for `numpyro-svi` and `numpyro-mcmc` (NumPyro and optax), `blackjax` for `blackjax` (BlackJAX, with NumPyro as the bridge from a model to its log-density), and `keras` for the Keras backend (Keras 3, JAX and Orbax; an Equinox model also needs `equinox`). `cycle` brings pipekit-cycle's forward models and cycles, and `experiment` brings pipekit-experiment's `TrainingArtifact`, registries and trackers; with either, name that package at the same tag too. `cache`, `s3` and `gcs` are for `CachedDataset` (zarr, plus fsspec with s3fs or gcsfs). The quickstart needs `equinox` and `cycle`.
 
 ```bash
 pip install \
@@ -294,7 +294,6 @@ pipekit-train is a package of the pipekit [uv workspace](https://docs.astral.sh/
 | Operators, stateful operators, carry states, content hashes | [pipekit-ops](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-ops) |
 | Modules and their weights (`equinox` backend) | [Equinox](https://github.com/patrick-kidger/equinox) |
 | Optimisers, from `optimizer_config` | [optax](https://github.com/google-deepmind/optax) |
-| Shuffled batches of an indexable dataset | [Grain](https://github.com/google/grain) |
 | Checkpoints | [Orbax](https://github.com/google/orbax) |
 | SVI, NUTS, `Predictive`, models to log-densities | [NumPyro](https://github.com/pyro-ppl/numpyro) |
 | NUTS on a log-density (`blackjax` backend) | [BlackJAX](https://github.com/blackjax-devs/blackjax) |
