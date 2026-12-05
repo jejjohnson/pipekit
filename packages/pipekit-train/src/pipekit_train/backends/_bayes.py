@@ -152,7 +152,6 @@ class NumpyroPredictiveOp(Operator):
             TypeError: If this operator was reloaded without a model.
         """
         import jax
-        import jax.numpy as jnp
 
         if self.predictive is None:
             raise TypeError(
@@ -160,9 +159,7 @@ class NumpyroPredictiveOp(Operator):
             )
         if key is None:
             key = jax.random.key(self.seed)
-        arrays = [
-            None if arg is None else jax.tree.map(jnp.asarray, arg) for arg in args
-        ]
+        arrays = [None if arg is None else _as_jax(arg) for arg in args]
         return self.predictive(key, *arrays, **self.model_kwargs)
 
     def posterior_samples(
@@ -290,6 +287,22 @@ class NumpyroPredictiveOp(Operator):
 
     def get_config(self) -> dict[str, Any]:
         return {"predictive_site": self.predictive_site, "seed": self.seed}
+
+
+def _as_jax(arg: Any) -> Any:
+    """``arg`` as JAX arrays: one array when it is array-like, else leaf by leaf.
+
+    A numeric array, scalar or nested list becomes one array, as
+    ``jnp.asarray`` makes it; a pytree of arrays (a dict, an ``eqx.Module``)
+    that ``jnp.asarray`` cannot take is converted leaf by leaf.
+    """
+    import jax
+    import jax.numpy as jnp
+
+    try:
+        return jnp.asarray(arg)
+    except (TypeError, ValueError):
+        return jax.tree.map(jnp.asarray, arg)
 
 
 def validate_task(loop: Any) -> NumpyroTask:

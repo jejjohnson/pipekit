@@ -638,3 +638,15 @@ def test_a_dict_input_dataset_fits(backend: str) -> None:
     assert artifact.backend_info["backend"] == backend
     draws = model_op.predictive_draws(x)
     assert draws["obs"].shape[-1] == 64
+
+
+def test_predictive_draws_take_a_nested_list_as_one_array() -> None:
+    model_op, _ = TrainingLoop(
+        model_op=_DummyModelOp(),
+        dataset=_linreg_dataset(),
+        task=NumpyroTask(_model, predictive_site="obs", num_warmup=50, num_samples=50),
+        backend="numpyro-mcmc",
+        seed=0,
+    ).run()
+    draws = model_op.predictive_draws([[0.0], [1.0]])
+    assert draws["obs"].shape == (50, 2)
