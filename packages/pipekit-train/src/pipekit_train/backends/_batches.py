@@ -17,7 +17,7 @@ from typing import Any, Literal, cast
 
 import numpy as np
 
-from pipekit_train.data._datasets import TrainingDataset, _ArrayBatches
+from pipekit_train.data._datasets import TrainingDataset
 
 
 def is_batches(data: Any) -> bool:
@@ -155,11 +155,10 @@ def whole_split_unpaired(dataset: Any) -> Any:
 class BatchSource:
     """Training batches of ``(x, y)``, with a saveable position.
 
-    A dataset with a ``rows(indices)`` method (`ArrayDataset`) is read by the
-    built-in batcher, one index per batch, on a single process; any other
-    indexable dataset is read through Grain's ``MapDataset`` chain, whose
-    iterator state `get_state` returns. A streaming dataset is iterated
-    directly and restarts when it runs out. Its position is the number of
+    An indexable dataset is read by the built-in batcher, `_IndexedBatches`,
+    on one process or several, with one index per batch when the dataset has
+    a ``rows(indices)`` method (`ArrayDataset`). A streaming dataset is
+    iterated directly and restarts when it runs out. Its position is the number of
     batches read, with the iterator's own state when the iterator has
     ``get_state()`` and ``set_state()`` (as a Grain iterator has). `set_state`
     restores that iterator state, or else reads the dataset again from the
@@ -205,35 +204,27 @@ class BatchSource:
     ) -> None:
         self.batch_size = batch_size
         self.seed = seed
-        self.kind: Literal["grain", "streaming", "batches"]
+        self.kind: Literal["indexable", "streaming", "batches"]
         if is_batches(dataset):
             self._stream = _Stream(dataset, None, stack)
             self._inner: Iterator[Any] = self._stream
             self.kind = "batches"
-        elif (
-            callable(getattr(dataset, "rows", None))
-            and is_indexable(dataset)
-            and process_count == 1
-        ):
-            if len(dataset) < batch_size:
-                raise ValueError(
-                    f"{type(dataset).__name__} has {len(dataset)} rows but "
-                    f"batch_size={batch_size}."
-                )
-            self._inner = _ArrayBatches(dataset, batch_size, seed)
-            self.kind = "grain"
         elif is_indexable(dataset):
-            self._inner = _grain_iter(
-                dataset, batch_size, seed, process_index, process_count
+            self._inner = _IndexedBatches(
+                dataset,
+                batch_size,
+                seed,
+                process_index=process_index,
+                process_count=process_count,
+                stack=stack,
             )
-            self.kind = "grain"
+            self.kind = "indexable"
         else:
             if process_count > 1:
                 raise NotImplementedError(
-                    "Multi-host sharding needs an indexable dataset (the Grain "
-                    "process-shard path); streaming IterableDatasets are "
-                    "single-process. Materialise the dataset or wrap it as an "
-                    "indexable TrainingDataset."
+                    "Multi-host sharding needs an indexable dataset; streaming "
+                    "IterableDatasets are single-process. Materialise the "
+                    "dataset or wrap it as an indexable TrainingDataset."
                 )
             self._stream = _Stream(dataset, batch_size, stack)
             self._inner = self._stream
@@ -242,16 +233,17 @@ class BatchSource:
     def next_batch(self) -> tuple[Any, Any]:
         """Return the next ``(x, y)`` batch.
 
-        Grain batches are NumPy arrays, the built-in batcher's are the rows of
-        the dataset's arrays, streaming batches are what ``stack`` returns, and
-        an iterable of batches gives whatever it yields.
+        The built-in batcher's batches are the rows of the dataset's arrays
+        (through ``rows``) or its samples stacked with ``stack``, streaming
+        batches are what ``stack`` returns, and an iterable of batches gives
+        whatever it yields.
         """
         batch = next(self._inner)
         return batch[0], batch[1]
 
     def get_state(self) -> Any:
         """Return the position: the batcher's state, or a stream's."""
-        if self.kind == "grain":
+        if self.kind == "indexable":
             return cast(Any, self._inner).get_state()
         return self._stream.get_state()
 
@@ -259,60 +251,104 @@ class BatchSource:
         """Restore a position from `get_state`; ``None`` leaves it unchanged."""
         if state is None:
             return
-        if self.kind == "grain":
+        if self.kind == "indexable":
             cast(Any, self._inner).set_state(state)
         else:
             self._stream.set_state(state)
 
 
-def _grain_iter(
-    dataset: Any,
-    batch_size: int,
-    seed: int,
-    process_index: int,
-    process_count: int,
-) -> Iterator[Any]:
-    """Build the Grain iterator over an indexable dataset.
+class _IndexedBatches:
+    """Shuffled batches of an indexable dataset, for one of P processes.
 
-    The chain is ``MapDataset.source(dataset) → .shuffle(seed) →
-    .repeat(num_epochs=None) → .batch(local_batch, drop_remainder=True) →
-    .to_iter_dataset()``. Dropping the remainder keeps every batch the same
-    shape, so a compiled step does not recompile at an epoch boundary.
+    Epoch e draws the permutation πₑ of the N rows from ``(seed, e)``, the same
+    on every process. Process p reads the rows πₑ(p), πₑ(p + P), …, and its
+    batch b is the next B/P of them, so the P local batches of step b are
+    exactly the rows πₑ(bB), …, πₑ(bB + B - 1): the global batch is the batch
+    one process would read. An epoch has ⌊N/B⌋ batches; the remainder is
+    dropped so every batch has the same shape and a compiled step does not
+    recompile at an epoch boundary. The position is ``{"epoch", "batch"}``.
+
+    A dataset with a ``rows(indices)`` method (`ArrayDataset`) is read with one
+    index per batch; any other with ``dataset[i]`` per row, stacked by
+    ``stack``.
+
+    Raises:
+        ValueError: If the dataset is smaller than ``batch_size``, or
+            ``batch_size`` is not divisible by ``process_count``.
     """
-    try:
-        import grain  # ty: ignore[unresolved-import]
-    except ImportError as exc:
-        raise ImportError(
-            "The training data path needs grain (part of the [equinox] and "
-            "[keras] extras). Install with `pip install pipekit-train[equinox]` "
-            "or `pip install pipekit-train[keras]`."
-        ) from exc
 
-    n = len(dataset)
-    if n < batch_size:
-        raise ValueError(
-            f"Dataset has {n} samples but batch_size={batch_size}. "
-            "Reduce batch_size, grow the dataset, or wrap as "
-            "IterableDataset for streaming (which doesn't have this "
-            "constraint)."
-        )
-    map_ds = grain.MapDataset.source(dataset)
-    local_batch = batch_size
-    if process_count > 1:
+    def __init__(
+        self,
+        dataset: Any,
+        batch_size: int,
+        seed: int,
+        *,
+        process_index: int = 0,
+        process_count: int = 1,
+        stack: Callable[[list[tuple[Any, Any]]], tuple[Any, Any]] = stack_pairs,
+    ) -> None:
+        n = len(dataset)
+        if n < batch_size:
+            raise ValueError(
+                f"{type(dataset).__name__} has {n} rows but batch_size={batch_size}. "
+                "Reduce batch_size, grow the dataset, or wrap it as an "
+                "IterableDataset for streaming (which doesn't have this "
+                "constraint)."
+            )
         if batch_size % process_count != 0:
             raise ValueError(
                 f"Multi-host batch_size={batch_size} must be divisible by "
                 f"process_count={process_count} so the global batch stays "
                 f"{batch_size}."
             )
-        map_ds = map_ds[process_index::process_count]
-        local_batch = batch_size // process_count
-    map_ds = (
-        map_ds.shuffle(seed=seed)
-        .repeat(num_epochs=None)
-        .batch(batch_size=local_batch, drop_remainder=True)
-    )
-    return iter(map_ds.to_iter_dataset())
+        self._dataset = dataset
+        self._seed = seed
+        self._process_index = process_index
+        self._process_count = process_count
+        self._local = batch_size // process_count
+        self._per_epoch = n // batch_size
+        rows = getattr(dataset, "rows", None)
+        self._rows = rows if callable(rows) else None
+        self._stack = stack
+        self._epoch = 0
+        self._batch = 0
+        self._order = self._permutation(0)
+
+    def _permutation(self, epoch: int) -> Any:
+        order = np.random.default_rng((self._seed, epoch)).permutation(
+            len(self._dataset)
+        )
+        return order[self._process_index :: self._process_count]
+
+    def __iter__(self) -> _IndexedBatches:
+        return self
+
+    def __next__(self) -> tuple[Any, Any]:
+        if self._batch == self._per_epoch:
+            self._epoch += 1
+            self._batch = 0
+            self._order = self._permutation(self._epoch)
+        start = self._batch * self._local
+        indices = self._order[start : start + self._local]
+        self._batch += 1
+        if self._rows is not None:
+            return self._rows(indices)
+        return self._stack([self._dataset[int(i)] for i in indices])
+
+    def get_state(self) -> dict[str, int]:
+        return {"epoch": self._epoch, "batch": self._batch}
+
+    def set_state(self, state: dict[str, int]) -> None:
+        if "epoch" not in state or "batch" not in state:
+            raise ValueError(
+                "This checkpoint's data position was saved by the Grain reader "
+                f"of an earlier pipekit-train ({sorted(state)}); the built-in "
+                "batcher saves {'epoch', 'batch'} and cannot restore it. Start "
+                "the run again, or resume it with the pipekit-train that saved it."
+            )
+        self._epoch = int(state["epoch"])
+        self._batch = int(state["batch"])
+        self._order = self._permutation(self._epoch)
 
 
 class _Stream:
@@ -439,36 +475,37 @@ def _has_state(iterator: Any) -> bool:
     )
 
 
-def _jsonify_grain_state(state: Any) -> Any:
-    """Make a Grain iterator state dict JSON-serialisable.
+def _jsonify_state(state: Any) -> Any:
+    """Make a reader's position JSON-serialisable.
 
-    Grain's `iterator.get_state()` may include bytes (np serialised
+    The position of an iterator given as an iterable of batches (a Grain
+    iterator's `get_state()`, for one) may include bytes (np serialised
     integers, prefetch buffer markers). We base64-encode bytes leaves
-    and tag them so `_unjsonify_grain_state` can round-trip back.
+    and tag them so `_unjsonify_state` can round-trip back.
     """
     import base64
 
     if isinstance(state, dict):
-        return {k: _jsonify_grain_state(v) for k, v in state.items()}
+        return {k: _jsonify_state(v) for k, v in state.items()}
     if isinstance(state, list):
-        return [_jsonify_grain_state(v) for v in state]
+        return [_jsonify_state(v) for v in state]
     if isinstance(state, tuple):
-        return {"__tuple__": [_jsonify_grain_state(v) for v in state]}
+        return {"__tuple__": [_jsonify_state(v) for v in state]}
     if isinstance(state, bytes):
         return {"__bytes_b64__": base64.b64encode(state).decode("ascii")}
     return state
 
 
-def _unjsonify_grain_state(state: Any) -> Any:
-    """Inverse of `_jsonify_grain_state`."""
+def _unjsonify_state(state: Any) -> Any:
+    """Inverse of `_jsonify_state`."""
     import base64
 
     if isinstance(state, dict):
         if "__bytes_b64__" in state:
             return base64.b64decode(state["__bytes_b64__"])
         if "__tuple__" in state:
-            return tuple(_unjsonify_grain_state(v) for v in state["__tuple__"])
-        return {k: _unjsonify_grain_state(v) for k, v in state.items()}
+            return tuple(_unjsonify_state(v) for v in state["__tuple__"])
+        return {k: _unjsonify_state(v) for k, v in state.items()}
     if isinstance(state, list):
-        return [_unjsonify_grain_state(v) for v in state]
+        return [_unjsonify_state(v) for v in state]
     return state

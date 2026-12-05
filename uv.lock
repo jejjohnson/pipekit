@@ -4171,6 +4171,7 @@ dev = [
 ]
 docs = [
     { name = "cyclopts" },
+    { name = "grain" },
     { name = "ipykernel" },
     { name = "jupytext" },
     { name = "loguru" },
@@ -4184,6 +4185,7 @@ lint = [
     { name = "ruff" },
 ]
 train-extras = [
+    { name = "grain" },
     { name = "pipekit-train", extra = ["blackjax", "cache", "equinox", "keras", "numpyro"] },
 ]
 typecheck = [
@@ -4217,6 +4219,7 @@ dev = [
 ]
 docs = [
     { name = "cyclopts", specifier = ">=4" },
+    { name = "grain", specifier = ">=0.2" },
     { name = "ipykernel", specifier = ">=7.2.0" },
     { name = "jupytext", specifier = ">=1.19.1" },
     { name = "loguru", specifier = ">=0.7" },
@@ -4227,7 +4230,10 @@ docs = [
     { name = "zensical", specifier = ">=0.0.74" },
 ]
 lint = [{ name = "ruff", specifier = ">=0.15.11" }]
-train-extras = [{ name = "pipekit-train", extras = ["equinox", "numpyro", "blackjax", "cache", "keras"], editable = "packages/pipekit-train" }]
+train-extras = [
+    { name = "grain", specifier = ">=0.2" },
+    { name = "pipekit-train", extras = ["equinox", "numpyro", "blackjax", "cache", "keras"], editable = "packages/pipekit-train" },
+]
 typecheck = [{ name = "ty", specifier = ">=0.0.31" }]
 
 [[package]]
@@ -4258,7 +4264,6 @@ cycle = [
 ]
 equinox = [
     { name = "equinox" },
-    { name = "grain" },
     { name = "jax" },
     { name = "jaxtyping" },
     { name = "optax" },
@@ -4273,7 +4278,6 @@ gcs = [
     { name = "zarr" },
 ]
 keras = [
-    { name = "grain" },
     { name = "jax" },
     { name = "keras" },
     { name = "numpy" },
@@ -4296,8 +4300,6 @@ requires-dist = [
     { name = "fsspec", marker = "extra == 'gcs'", specifier = ">=2024.0" },
     { name = "fsspec", marker = "extra == 's3'", specifier = ">=2024.0" },
     { name = "gcsfs", marker = "extra == 'gcs'", specifier = ">=2024.0" },
-    { name = "grain", marker = "extra == 'equinox'", specifier = ">=0.2" },
-    { name = "grain", marker = "extra == 'keras'", specifier = ">=0.2" },
     { name = "jax", marker = "extra == 'equinox'", specifier = ">=0.4.30" },
     { name = "jax", marker = "extra == 'keras'", specifier = ">=0.4.30" },
     { name = "jaxtyping", marker = "extra == 'equinox'", specifier = ">=0.2" },

@@ -98,7 +98,7 @@ It is pre-alpha: it ships the benchmark ladder, the `Unit × Lens × Stage` scor
 
 ```bash
 uv add pipekit-train                    # core training surface (no backend)
-uv add 'pipekit-train[equinox]'         # Equinox + Optax + Grain + Orbax adapter
+uv add 'pipekit-train[equinox]'         # Equinox + Optax + Orbax adapter
 uv add 'pipekit-train[numpyro]'         # NumPyro SVI and MCMC adapters
 uv add 'pipekit-train[blackjax]'        # BlackJAX adapter
 uv add 'pipekit-train[keras]'           # Keras 3 adapter (compile and fit on JAX)

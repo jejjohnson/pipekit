@@ -8,10 +8,6 @@ import sys
 import numpy as np
 import pytest
 from pipekit_train import ArrayDataset, IterableDataset, TrainingDataset
-
-
-pytest.importorskip("grain")
-
 from pipekit_train.backends._batches import BatchSource, eval_batches, is_indexable
 
 
@@ -40,7 +36,7 @@ class _Indexed(TrainingDataset):
 
 def test_indexable_batches_are_numpy_and_cover_a_shuffled_epoch() -> None:
     source = BatchSource(_Indexed(), batch_size=4, seed=0)
-    assert source.kind == "grain"
+    assert source.kind == "indexable"
     batches = [source.next_batch() for _ in range(5)]
     for x, y in batches:
         assert isinstance(x, np.ndarray)
@@ -214,3 +210,64 @@ def test_importing_the_module_imports_neither_jax_nor_keras() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert out.stdout.strip() == "False False"
+
+
+# --- the built-in batcher on several processes -------------------------------
+
+
+@pytest.mark.parametrize("rows", [True, False])
+def test_two_processes_read_disjoint_halves_that_cover_each_epoch(rows: bool) -> None:
+    """64 rows, B = 8, P = 2: local batches of 4, disjoint, one pass per epoch."""
+    dataset: TrainingDataset = (
+        ArrayDataset(np.arange(64.0)[:, None], np.arange(64.0)[:, None])
+        if rows
+        else _Indexed(n=64)
+    )
+    sources = [
+        BatchSource(dataset, 8, seed=0, process_index=p, process_count=2)
+        for p in (0, 1)
+    ]
+    seen: list[set[float]] = [set(), set()]
+    for p, source in enumerate(sources):
+        for _ in range(64 // 8):
+            _, y = source.next_batch()
+            assert y.shape == (4, 1)
+            seen[p] |= set(np.asarray(y)[:, 0].tolist())
+    assert not seen[0] & seen[1]
+    assert seen[0] | seen[1] == set(np.arange(64.0).tolist())
+
+
+def test_the_global_batch_is_the_one_process_batch() -> None:
+    """The P local batches of a step are the batch one process would read."""
+    dataset = _Indexed(n=40)
+    one = BatchSource(dataset, 8, seed=5)
+    two = [
+        BatchSource(dataset, 8, seed=5, process_index=p, process_count=2)
+        for p in (0, 1)
+    ]
+    for _ in range(12):  # past an epoch boundary (5 batches an epoch)
+        _, y = one.next_batch()
+        local = np.concatenate([source.next_batch()[1] for source in two])
+        assert set(local[:, 0].tolist()) == set(y[:, 0].tolist())
+
+
+def test_a_sharded_batcher_resumes_from_its_state() -> None:
+    first = BatchSource(_Indexed(n=40), 8, seed=1, process_index=1, process_count=2)
+    for _ in range(7):
+        first.next_batch()
+    state = first.get_state()
+    assert state == {"epoch": 1, "batch": 2}
+    resumed = BatchSource(_Indexed(n=40), 8, seed=1, process_index=1, process_count=2)
+    resumed.set_state(state)
+    np.testing.assert_array_equal(first.next_batch()[1], resumed.next_batch()[1])
+
+
+def test_a_grain_position_from_an_earlier_release_is_refused() -> None:
+    source = BatchSource(_Indexed(), 4, seed=0)
+    with pytest.raises(ValueError, match="earlier pipekit-train"):
+        source.set_state({"next_index": 3})
+
+
+def test_the_batch_size_must_divide_over_the_processes() -> None:
+    with pytest.raises(ValueError, match="divisible"):
+        BatchSource(_Indexed(), 6, seed=0, process_index=0, process_count=4)

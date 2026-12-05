@@ -186,9 +186,9 @@ class IterableDataset(TrainingDataset):
     Because the source is an opaque user closure, this class sets
     ``forbid_in_yaml = True`` — the YAML round-trip is debug-only.
 
-    Equinox-adapter note: IterableDatasets aren't indexable, so the
-    adapter falls back from Grain's `MapDataset` (indexed) to plain
-    Python iteration with manual batching.
+    Training note: an IterableDataset is not indexable, so the training
+    loop reads it in order and batches it as it goes, instead of shuffling
+    it with the built-in batcher.
     """
 
     forbid_in_yaml: ClassVar[bool] = True
@@ -251,57 +251,6 @@ def _take(tree: Any, index: int) -> Any:
     import jax
 
     return jax.tree.map(lambda leaf: leaf[index], tree)
-
-
-class _ArrayBatches:
-    """Shuffled batches of an `ArrayDataset`, each taken with one index per leaf.
-
-    The training loop's built-in batcher for any dataset with a ``rows(indices)``
-    method read on one process.
-
-    Each epoch draws a permutation from ``(seed, epoch)`` and slices it into
-    ``batch_size`` rows, dropping the remainder, so a batch costs one fancy
-    index per array rather than one Python call per row. The position is
-    ``{"epoch", "batch"}``, which the training loop saves and restores like a
-    Grain iterator's state.
-    """
-
-    def __init__(self, dataset: ArrayDataset, batch_size: int, seed: int) -> None:
-        self._dataset = dataset
-        self._batch_size = batch_size
-        self._seed = seed
-        self._per_epoch = len(dataset) // batch_size
-        self._epoch = 0
-        self._batch = 0
-        self._order = self._permutation(0)
-
-    def _permutation(self, epoch: int) -> Any:
-        import numpy as np
-
-        return np.random.default_rng((self._seed, epoch)).permutation(
-            len(self._dataset)
-        )
-
-    def __iter__(self) -> _ArrayBatches:
-        return self
-
-    def __next__(self) -> tuple[Any, Any]:
-        if self._batch == self._per_epoch:
-            self._epoch += 1
-            self._batch = 0
-            self._order = self._permutation(self._epoch)
-        start = self._batch * self._batch_size
-        rows = self._order[start : start + self._batch_size]
-        self._batch += 1
-        return self._dataset.rows(rows)
-
-    def get_state(self) -> dict[str, int]:
-        return {"epoch": self._epoch, "batch": self._batch}
-
-    def set_state(self, state: dict[str, int]) -> None:
-        self._epoch = int(state["epoch"])
-        self._batch = int(state["batch"])
-        self._order = self._permutation(self._epoch)
 
 
 class ArrayDataset(TrainingDataset):

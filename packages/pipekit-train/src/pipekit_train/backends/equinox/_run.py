@@ -74,7 +74,7 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
     except ImportError as exc:
         raise ImportError(
             "backend='equinox' needs the full [equinox] extra (optax + "
-            "orbax-checkpoint + grain). Install with "
+            "orbax-checkpoint). Install with "
             "`pip install pipekit-train[equinox]`."
         ) from exc
 
