@@ -178,6 +178,32 @@ print([leaf.shape for leaf in next(iter(local))])
 
 Slicing with a step splits the rows evenly: `MapDataset.source(range(10))[p::2]` gives `0, 2, 4, 6, 8` to process 0 and `1, 3, 5, 7, 9` to process 1.
 
+The local batches become one global batch only when the loop knows the device mesh. Pass a data-parallel `ShardingSpec`: the Equinox backend then assembles each step's global batch from the processes' local ones and keeps one model, replicated on every device. Without it, each process trains its own model on its own rows.
+
+```python
+from jax.sharding import Mesh, PartitionSpec
+from pipekit_train.backends.equinox import ShardingSpec
+
+spec = ShardingSpec(
+    mesh=Mesh(np.array(jax.devices()), axis_names=("data",)),  # every device, all processes
+    model_pspec=PartitionSpec(),  # the model is replicated
+    data_pspec=PartitionSpec("data"),  # the global batch is split along its leading axis
+)
+trained, artifact = TrainingLoop(
+    model_op=EquinoxModelOp(eqx.nn.MLP(1, 1, 32, 2, key=jax.random.key(0))),
+    dataset=local,
+    loss=MSE(),
+    optimizer_config={"name": "adam", "lr": 1e-2},
+    max_steps=300,
+    sharding=spec,
+    backend="equinox",
+).run()
+print(artifact.backend_info["final_metrics"])
+# {'mse': 2e-05} (rounded)
+```
+
+Run the same script on every process, after `jax.distributed.initialize()`.
+
 ## 6. Worker processes
 
 `mp_prefetch` runs the pipeline's per-sample work in worker processes and keeps batches ready ahead of the training step:
