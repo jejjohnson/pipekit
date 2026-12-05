@@ -149,6 +149,8 @@ project:
           children:
             - file: tutorials/train-emulator.md
               title: Train an emulator
+            - file: tutorials/train-grain.md
+              title: Feed it from a Grain pipeline
         - title: Notebooks
           children:
             - file: notebooks/pipekit_train_quickstart.ipynb
