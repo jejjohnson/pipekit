@@ -23,17 +23,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar
 
 import numpy as np
 from pipekit_ops import Operator
 
 from pipekit_train.backends import _common
 from pipekit_train.backends._common import any_should_stop, dispatch  # noqa: F401
-
-
-if TYPE_CHECKING:
-    from pipekit_train.data._datasets import TrainingDataset
 
 
 @dataclass
@@ -156,7 +152,6 @@ class NumpyroPredictiveOp(Operator):
             TypeError: If this operator was reloaded without a model.
         """
         import jax
-        import jax.numpy as jnp
 
         if self.predictive is None:
             raise TypeError(
@@ -164,7 +159,7 @@ class NumpyroPredictiveOp(Operator):
             )
         if key is None:
             key = jax.random.key(self.seed)
-        arrays = [None if arg is None else jnp.asarray(arg) for arg in args]
+        arrays = [None if arg is None else _as_jax(arg) for arg in args]
         return self.predictive(key, *arrays, **self.model_kwargs)
 
     def posterior_samples(
@@ -294,6 +289,22 @@ class NumpyroPredictiveOp(Operator):
         return {"predictive_site": self.predictive_site, "seed": self.seed}
 
 
+def _as_jax(arg: Any) -> Any:
+    """``arg`` as JAX arrays: one array when it is array-like, else leaf by leaf.
+
+    A numeric array, scalar or nested list becomes one array, as
+    ``jnp.asarray`` makes it; a pytree of arrays (a dict, an ``eqx.Module``)
+    that ``jnp.asarray`` cannot take is converted leaf by leaf.
+    """
+    import jax
+    import jax.numpy as jnp
+
+    try:
+        return jnp.asarray(arg)
+    except (TypeError, ValueError):
+        return jax.tree.map(jnp.asarray, arg)
+
+
 def validate_task(loop: Any) -> NumpyroTask:
     """Return ``loop.task`` if it is a `NumpyroTask`; raise otherwise.
 
@@ -315,37 +326,6 @@ def validate_task(loop: Any) -> NumpyroTask:
     return task
 
 
-def materialize(dataset: TrainingDataset) -> tuple[Any, Any]:
-    """Stack a dataset's ``(x, y)`` pairs into full ``(X, y)`` arrays.
-
-    The numpyro backends are full-batch in v1 (SVI minibatching via
-    ``numpyro.plate(subsample_size=…)`` is a follow-on), so a single pass
-    over ``dataset`` materialises the whole likelihood.
-    """
-    import jax.numpy as jnp
-
-    # Single pass: a streaming/stateful dataset would be exhausted by a
-    # second iteration, so collect both halves of each pair together.
-    xs: list[Any] = []
-    ys: list[Any] = []
-    for x, y in dataset:
-        xs.append(np.asarray(x))
-        ys.append(np.asarray(y))
-    if not xs:
-        raise ValueError("dataset yielded no (x, y) pairs.")
-    return jnp.asarray(np.stack(xs)), jnp.asarray(np.stack(ys))
-
-
-def materialize_unpaired(dataset: TrainingDataset) -> Any:
-    """Stack a dataset of single items into one array, for unsupervised fits."""
-    import jax.numpy as jnp
-
-    items = [np.asarray(item) for item in dataset]
-    if not items:
-        raise ValueError("dataset yielded no items.")
-    return jnp.asarray(np.stack(items))
-
-
 def model_args(task: NumpyroTask, dataset: Any) -> tuple[Any, ...]:
     """Return the model's positional arguments for a whole dataset.
 
@@ -362,9 +342,15 @@ def model_args(task: NumpyroTask, dataset: Any) -> tuple[Any, ...]:
             f"{type(dataset).__name__}. Wrap the samples in a TrainingDataset "
             "(ArrayDataset, IterableDataset)."
         )
+    import jax
+    import jax.numpy as jnp
+
+    from pipekit_train.backends._batches import whole_split, whole_split_unpaired
+
     if task.supervised:
-        return materialize(dataset)
-    return (materialize_unpaired(dataset),)
+        x, y = whole_split(dataset)
+        return jax.tree.map(jnp.asarray, x), jax.tree.map(jnp.asarray, y)
+    return (jax.tree.map(jnp.asarray, whole_split_unpaired(dataset)),)
 
 
 def numpyro_logdensity(
