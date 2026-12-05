@@ -1454,6 +1454,40 @@ def test_a_grain_pipeline_trains_as_an_iterable_of_batches():
     assert artifact.dataset_hash is None
 
 
+def test_a_grain_pipeline_resumes_to_the_uninterrupted_weights(tmp_path):
+    """A Grain pipeline stopped at step 50 and resumed ends where 100 steps do."""
+    grain = pytest.importorskip("grain")
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(256, 1)).astype(np.float32)
+    samples = list(zip(xs, 2.0 * xs + 1.0, strict=True))
+
+    def run(max_steps: int, directory: Any) -> Any:
+        pipeline = (
+            grain.MapDataset.source(samples)
+            .shuffle(seed=0)
+            .repeat()
+            .batch(16, drop_remainder=True)
+            .to_iter_dataset()
+        )
+        trained, _ = TrainingLoop(
+            model_op=EquinoxModelOp(_toy_mlp(jax.random.key(0))),
+            dataset=pipeline,
+            loss=MSE(),
+            optimizer_config={"name": "adam", "learning_rate": 1e-2},
+            max_steps=max_steps,
+            backend="equinox",
+            checkpoint_dir=directory,
+            eval_every_n_steps=50,
+        ).run()
+        return jax.tree.leaves(eqx.filter(trained.module, eqx.is_array))
+
+    uninterrupted = run(100, None)
+    run(50, str(tmp_path))
+    resumed = run(100, str(tmp_path))
+    for a, b in zip(uninterrupted, resumed, strict=True):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+
+
 def test_a_generator_trains_as_an_iterable_of_batches():
     xs, ys = _regression_arrays()
     sizes: list[int] = []
