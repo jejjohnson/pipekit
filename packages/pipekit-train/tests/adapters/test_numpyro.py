@@ -650,3 +650,27 @@ def test_predictive_draws_take_a_nested_list_as_one_array() -> None:
     ).run()
     draws = model_op.predictive_draws([[0.0], [1.0]])
     assert draws["obs"].shape == (50, 2)
+
+
+def test_whole_split_makes_number_lists_one_array() -> None:
+    """``([0.0], 0.0)`` samples give x of shape (N, 1), as an array model needs."""
+    xs, ys = whole_split(
+        IterableDataset(
+            source=[([float(i)], float(i)) for i in range(5)], content_hash="lists"
+        )
+    )
+    assert isinstance(xs, np.ndarray)
+    assert xs.shape == (5, 1)
+    assert ys.shape == (5,)
+
+
+def test_a_number_list_dataset_fits() -> None:
+    pairs = [([float(x)], 2.0 * float(x) + 1.0) for x in np.linspace(-1, 1, 32)]
+    _, artifact = TrainingLoop(
+        model_op=_DummyModelOp(),
+        dataset=IterableDataset(source=pairs, content_hash="lists-32"),
+        task=NumpyroTask(_model, predictive_site="obs", num_warmup=50, num_samples=50),
+        backend="numpyro-mcmc",
+        seed=0,
+    ).run()
+    assert artifact.backend_info["final_step"] == 50

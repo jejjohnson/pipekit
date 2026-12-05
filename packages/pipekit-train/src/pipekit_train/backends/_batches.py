@@ -38,9 +38,10 @@ def is_indexable(dataset: Any) -> bool:
 def stack_pairs(samples: list[tuple[Any, Any]]) -> tuple[Any, Any]:
     """Stack ``(x, y)`` samples into one ``(x, y)`` batch along a new leading axis.
 
-    Each of ``x`` and ``y`` may be an array, a scalar, or any pytree of arrays
-    (a tuple, a dict, an ``eqx.Module``), stacked leaf by leaf into NumPy arrays,
-    as long as every sample has the same structure.
+    Each of ``x`` and ``y`` may be an array, a scalar, a (nested) list or tuple
+    of numbers, which becomes one array as ``np.asarray`` makes it, or any
+    pytree of arrays (a tuple, a dict, an ``eqx.Module``), stacked leaf by leaf
+    into NumPy arrays, as long as every sample has the same structure.
     """
     return _stack([s[0] for s in samples]), _stack([s[1] for s in samples])
 
@@ -48,12 +49,22 @@ def stack_pairs(samples: list[tuple[Any, Any]]) -> tuple[Any, Any]:
 def _stack(values: list[Any]) -> Any:
     """Stack ``values`` along a new leading axis, leaf by leaf for a pytree."""
     first = values[0]
-    if hasattr(first, "shape") or np.isscalar(first):
+    if hasattr(first, "shape") or np.isscalar(first) or _is_number_list(first):
         return np.stack([np.asarray(value) for value in values])
     import jax  # a pytree of arrays that is not one array means JAX is installed
 
     return jax.tree.map(
         lambda *leaves: np.stack([np.asarray(leaf) for leaf in leaves]), *values
+    )
+
+
+def _is_number_list(value: Any) -> bool:
+    """True for a list or tuple whose items, at any depth, are all numbers."""
+    if not isinstance(value, (list, tuple)) or not value:
+        return False
+    return all(
+        _is_number_list(item) if isinstance(item, (list, tuple)) else np.isscalar(item)
+        for item in value
     )
 
 
