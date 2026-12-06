@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.4.0...pipekit-train-v0.5.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **train:** pip install pipekit-train[equinox] or [keras] no longer installs Grain; install it yourself to pass a Grain pipeline. A checkpoint whose data position was saved by the Grain reader (an indexable dataset without rows, or an ArrayDataset on several processes) cannot be resumed and raises ValueError.
+
+### Bug Fixes
+
+* **train:** the NumPyro and BlackJAX backends read the whole split through the shared reader ([#420](https://github.com/jejjohnson/pipekit/issues/420)) ([65774e2](https://github.com/jejjohnson/pipekit/commit/65774e2a2af3e22d0934030d12b4410d922549ba)), closes [#418](https://github.com/jejjohnson/pipekit/issues/418)
+
+
+### Code Refactoring
+
+* **train:** the built-in batcher reads every indexable dataset, and Grain leaves the extras ([#421](https://github.com/jejjohnson/pipekit/issues/421)) ([638267d](https://github.com/jejjohnson/pipekit/commit/638267d076dcda819d284593ebcb9adcb178fcd7)), closes [#417](https://github.com/jejjohnson/pipekit/issues/417)
+
 ## [0.4.0](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.3.4...pipekit-train-v0.4.0) (2026-12-04)
 
 

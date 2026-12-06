@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.3...pipekit-array-v0.3.4) (2026-12-06)
+
+
+### Features
+
+* **array:** add cumulative_max, the running maximum on any array library ([#427](https://github.com/jejjohnson/pipekit/issues/427)) ([5bef75f](https://github.com/jejjohnson/pipekit/commit/5bef75f9cc139a7bcda5c222a3d22f2099565f17))
+
 ## [0.3.3](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.2...pipekit-array-v0.3.3) (2026-12-01)
 
 
