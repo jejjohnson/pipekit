@@ -1,10 +1,10 @@
 {
   "packages/pipekit": "0.3.1",
   "packages/pipekit-ops": "0.4.2",
-  "packages/pipekit-array": "0.3.3",
+  "packages/pipekit-array": "0.3.4",
   "packages/pipekit-cycle": "0.3.2",
   "packages/pipekit-experiment": "0.2.3",
   "packages/pipekit-evaluate": "0.4.1",
-  "packages/pipekit-train": "0.4.0",
+  "packages/pipekit-train": "0.5.0",
   "packages/pipekit-jax": "0.4.2"
 }
