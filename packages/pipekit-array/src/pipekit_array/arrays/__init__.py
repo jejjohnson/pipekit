@@ -16,6 +16,7 @@ CuPy, dask and any other library that `array_api_compat` knows:
   `squared_magnitude`, `stand_in`.
 - **Copies with changes**: `set_at`, `add_at`, `multiply_at`, `pad`.
 - **Transformations**: `vmap`, `scan`, `stop_gradient`, `optimization_barrier`.
+- **Cumulative**: `cumulative_max`.
 - **Checks**: `check_values`, `require_floating`.
 - **Masked, weighted reductions**: `weighted_sum`, `weighted_mean`, `Groups`,
   `reduction_inputs`, `used_weights`.
@@ -52,6 +53,7 @@ from pipekit_array.arrays._checks import (
     check_values,
     require_floating,
 )
+from pipekit_array.arrays._cumulative import cumulative_max
 from pipekit_array.arrays._host import (
     boolean_like,
     constants_like,
@@ -99,6 +101,7 @@ __all__ = [
     "check_values",
     "concrete",
     "constants_like",
+    "cumulative_max",
     "divide_or_nan",
     "floating_inputs",
     "is_dataarray",

@@ -231,7 +231,7 @@ Each public name sits on one rung of the GeoStack role ladder, by the job it doe
 | `arrays` | `namespace_of`, `floating_inputs`, `as_inexact`, `concrete`, `is_dataarray`, `like`, `constants_like`, `table_like`, `boolean_like`, `BackendError` | the library, dtype and device of a call |
 | `arrays` | `set_at`, `add_at`, `multiply_at`, `pad`, `vmap`, `scan`, `stop_gradient`, `optimization_barrier` | JAX's own call on JAX data, an equivalent elsewhere |
 | `arrays` | `divide_or_nan`, `safe_sqrt`, `safe_power`, `safe_atan2`, `squared_magnitude`, `stand_in`, `check_values`, `require_floating` | finite gradients; checks that also work under `jit` |
-| `arrays` | `weighted_sum`, `weighted_mean`, `Groups`, `NO_GROUP`, `reduction_inputs`, `used_weights`, `register_record` | masked, weighted reductions; a frozen dataclass as a pytree |
+| `arrays` | `weighted_sum`, `cumulative_max`, `weighted_mean`, `Groups`, `NO_GROUP`, `reduction_inputs`, `used_weights`, `register_record` | masked, weighted reductions and the running maximum; a frozen dataclass as a pytree |
 | `named` | `DimArray`, `DimArrayAdapter` | the plain carrier and its reference adapter |
 | `named` | `isel`, `sel`, `take_along`, `reduce`, `argreduce`, `cumreduce`, `quantile`, `dot` | select; reduce |
 | `named` | `transpose`, `rename`, `expand_dims`, `squeeze`, `broadcast_like`, `merge_dims`, `split_dims`, `pad`, `roll`, `shift`, `diff`, `where`, `window`, `coarsen` | shape; shift; windows |
