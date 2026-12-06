@@ -105,3 +105,39 @@ def test_jax_keeps_the_dtype_propagates_a_nan_and_jits() -> None:
     got = jax.jit(cumulative_max)(x)
     assert got.dtype == "float32"
     np.testing.assert_array_equal(np.asarray(got), [1.0, np.nan, np.nan])
+
+
+def test_an_array_input_is_not_rebuilt(monkeypatch) -> None:
+    """An array is used as given, so a torch tensor keeps its autograd graph."""
+    import types
+
+    from pipekit_array.arrays import _cumulative
+
+    x = strict.asarray(X)
+    xp = x.__array_namespace__()
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("asarray was called on an array")
+
+    proxy = types.ModuleType("proxy")
+    for name in dir(xp):
+        if not name.startswith("_"):
+            setattr(proxy, name, getattr(xp, name))
+    proxy.asarray = refuse
+    monkeypatch.setattr(_cumulative, "namespace_of", lambda _: proxy)
+    np.testing.assert_array_equal(
+        np.asarray(cumulative_max(x)), reference(X, -1, False)
+    )
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("torch") is None, reason="torch is not installed"
+)
+def test_a_torch_tensor_keeps_its_gradient() -> None:
+    import torch
+
+    x = torch.tensor([1.0, 3.0, 2.0], requires_grad=True)
+    y = cumulative_max(x)
+    assert y.requires_grad
+    y.sum().backward()
+    assert x.grad.tolist() == [1.0, 2.0, 0.0]

@@ -48,7 +48,8 @@ def cumulative_max(x: Any, *, axis: int = -1, reverse: bool = False) -> Any:
             x, axis=axis % x.ndim, reverse=reverse
         )  # no negative axes
     xp = namespace_of(x)
-    x = xp.asarray(x)
+    if not array_api_compat.is_array_api_obj(x):
+        x = xp.asarray(x)  # a list or a scalar; an array stays the caller's own
     if array_api_compat.is_numpy_namespace(xp):
         if reverse:
             return xp.flip(
