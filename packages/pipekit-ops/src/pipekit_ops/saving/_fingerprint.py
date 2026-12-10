@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import types
 import warnings
 from typing import TYPE_CHECKING, Any
 
@@ -126,9 +127,9 @@ def model_digest(model: Any) -> str:
       callable by its module and qualified name, anything else by its
       JSON. Memory addresses in the tree structure are removed so the
       digest is the same in every process. A module with a callable leaf
-      that its name does not identify (a closure, or a function defined
-      inside another function) gives ``"unhashable:<class>.<name>"``
-      instead.
+      that its name does not identify (a closure, a function defined
+      inside another function, a method bound to an object) gives
+      ``"unhashable:<class>.<name>"`` instead.
     - Anything else (a bare Python callable): ``"unhashable:<name>"``,
       which makes `pipeline_hash` warn `UnhashableStateWarning`.
 
@@ -268,9 +269,10 @@ def _equinox_digest(model: Any) -> str:
 def _hidden_callable(model: Any) -> str | None:
     """The name of a callable leaf of ``model`` that its name does not identify.
 
-    A closure, or a function defined inside another function: two of them
-    can share a name and compute different things. A module-level function
-    (a lambda included, as Equinox's MLP holds) is named by its module.
+    A closure, a function defined inside another function, or a method
+    bound to an object: two of them can share a name and compute different
+    things. A module-level function (a lambda included, as Equinox's MLP
+    holds) is named by its module.
     """
     import jax
 
@@ -278,7 +280,12 @@ def _hidden_callable(model: Any) -> str | None:
         if not callable(leaf) or hasattr(leaf, "dtype"):
             continue
         name = getattr(leaf, "__qualname__", "") or ""
-        if getattr(leaf, "__closure__", None) or "<locals>" in name:
+        bound = getattr(leaf, "__self__", None)
+        if (
+            getattr(leaf, "__closure__", None)
+            or "<locals>" in name
+            or not isinstance(bound, (types.ModuleType, type, type(None)))
+        ):
             return callable_name(leaf)
     return None
 
