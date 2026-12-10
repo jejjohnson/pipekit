@@ -109,7 +109,9 @@ class MLflowTracker:
     def start_run(self, name: str, config: dict[str, Any]) -> Run:
         """Open an MLflow run named ``name`` and log ``config`` as its params.
 
-        Nested dicts are flattened to dotted keys. A value longer than
+        Nested dicts are flattened to dotted keys, and two entries that
+        flatten to the same key raise ``ValueError`` before the run is
+        created. A value longer than
         MLflow's 6,000-character limit is written to the ``config.json``
         artifact instead, and its key is listed in the
         ``pipekit.truncated_params`` tag.
@@ -122,7 +124,11 @@ class MLflowTracker:
 
         Returns:
             The `Run`, with the MLflow run id as ``run_id``.
+
+        Raises:
+            ValueError: Two config entries flatten to the same param key.
         """
+        params = _flatten(config)
         pipeline_hash = str(config.get("pipeline_hash", ""))
         tags = {
             **self.tags,
@@ -135,7 +141,7 @@ class MLflowTracker:
         created = self._client.create_run(self._experiment_id, run_name=name, tags=tags)
         run_id = created.info.run_id
         self._artifact_uris[run_id] = created.info.artifact_uri
-        self._log_params(run_id, _flatten(config))
+        self._log_params(run_id, params)
         return Run(run_id=run_id, pipeline_hash=pipeline_hash, config=dict(config))
 
     def log_metrics(self, run: Run, metrics: dict[str, float], step: int) -> None:
@@ -242,14 +248,27 @@ class _MLflowWriter:
 
 
 def _flatten(config: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
-    """Nested dicts as one dict with dotted keys."""
+    """Nested dicts as one dict with dotted keys.
+
+    Raises:
+        ValueError: Two entries flatten to the same key, such as
+            ``"optimizer.lr"`` beside ``{"optimizer": {"lr": …}}``.
+    """
     flat: dict[str, Any] = {}
     for key, value in config.items():
         name = f"{prefix}{key}"
         if isinstance(value, Mapping) and value:
-            flat.update(_flatten(value, f"{name}."))
+            entries = _flatten(value, f"{name}.")
         else:
-            flat[name] = value
+            entries = {name: value}
+        for flat_key, flat_value in entries.items():
+            if flat_key in flat:
+                raise ValueError(
+                    f"MLflowTracker: config has two entries for the param "
+                    f"{flat_key!r} once nested dicts are flattened to dotted "
+                    "keys. Rename one of them."
+                )
+            flat[flat_key] = flat_value
     return flat
 
 

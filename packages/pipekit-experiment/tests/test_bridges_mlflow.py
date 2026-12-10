@@ -122,6 +122,21 @@ def test_a_long_param_goes_to_config_json(tracker, client, tmp_path):
 
 
 @pytest.mark.parametrize(
+    "config",
+    [
+        {"optimizer.lr": 0.001, "optimizer": {"lr": 0.01}},
+        {"optimizer": {"lr": 0.01}, "optimizer.lr": 0.001},
+    ],
+)
+def test_keys_that_flatten_alike_are_refused(tracker, client, config):
+    before = len(client.search_runs([tracker._experiment_id], max_results=1000))
+    with pytest.raises(ValueError, match=r"'optimizer\.lr'"):
+        tracker.start_run("ambiguous", config)
+    after = len(client.search_runs([tracker._experiment_id], max_results=1000))
+    assert after == before
+
+
+@pytest.mark.parametrize(
     ("status", "mlflow_status", "run_status"),
     [
         ("ok", "FINISHED", "completed"),
