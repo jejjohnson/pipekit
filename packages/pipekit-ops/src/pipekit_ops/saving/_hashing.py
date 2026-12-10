@@ -98,16 +98,16 @@ def pipeline_hash(op: Operator, weights: bytes | None = None) -> str:
     ``sha256(stable_json(op.state) ‖ 0x00 ‖ weights)`` when no operator in
     the pipeline has a fingerprint, and
     ``sha256(stable_json(op.state) ‖ 0x00 ‖ stable_json(prints) ‖ 0x00 ‖
-    weights)`` when some do, where ``prints`` maps each operator's path
-    (``"/"``, ``"/0"``, ``"/0/1"``, …, along `Operator.children`) to its
-    non-empty `Operator.fingerprint`. ``op.state`` records every nested
-    operator and, for a `Graph`, every node and its wiring; the
-    fingerprints add what configs leave out (arrays, models, PRNG keys).
-    Two pipelines get the same hash exactly when they are configured the
-    same and hold the same such state. An operator without a fingerprint
-    hashes as it did before fingerprints existed. It is the hash the
-    pipekit-experiment registries store under, so ``registry.store(op)``
-    returns ``pipeline_hash(op)``.
+    weights)`` when some do, where ``prints`` is `fingerprints` of ``op``:
+    each operator's path (``"/"``, ``"/0"``, ``"/0/1"``, …, along
+    `Operator.children`) mapped to its non-empty `Operator.fingerprint`.
+    ``op.state`` records every nested operator and, for a `Graph`, every
+    node and its wiring; the fingerprints add what configs leave out
+    (arrays, models, PRNG keys). Two pipelines get the same hash exactly
+    when they are configured the same and hold the same such state. An
+    operator without a fingerprint hashes as it did before fingerprints
+    existed. It is the hash the pipekit-experiment registries store under,
+    so ``registry.store(op)`` returns ``pipeline_hash(op)``.
 
     Operators that hold closures (``forbid_in_yaml``) are hashed by
     their debug config, which names the callable but not its code: two
@@ -134,10 +134,10 @@ def pipeline_hash(op: Operator, weights: bytes | None = None) -> str:
         False
     """
     # _fingerprint imports this module's primitives, so import it here.
-    from pipekit_ops.saving._fingerprint import collect_fingerprints
+    from pipekit_ops.saving._fingerprint import fingerprints
 
     state = stable_json(op.state)
-    prints = collect_fingerprints(op)
+    prints = fingerprints(op)
     if not prints:
         # the framing every hash stored before fingerprints existed used
         return sha256_hex(state, b"\x00", weights or b"")

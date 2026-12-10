@@ -8,6 +8,9 @@ of a whole pipeline.
 - `model_digest` — the digest of a model: its `pipeline_hash` for an
   `Operator`, ``sha256(class path ‖ str(treedef) ‖ leaf bytes)`` for an
   Equinox module, and ``"unhashable:<name>"`` for anything else.
+- `fingerprints` — the non-empty fingerprints of a pipeline by operator
+  path: what `pipeline_hash` folds in, and what a registry stores beside
+  an entry to check it.
 - `UnhashableStateWarning` — what `pipeline_hash` warns when a fingerprint
   says ``"unhashable:<name>"``.
 
@@ -31,7 +34,7 @@ if TYPE_CHECKING:
     from pipekit_ops.core._operator import Operator
 
 
-__all__ = ["UnhashableStateWarning", "array_digest", "model_digest"]
+__all__ = ["UnhashableStateWarning", "array_digest", "fingerprints", "model_digest"]
 
 #: The prefix of a fingerprint value that names something it cannot digest.
 UNHASHABLE = "unhashable:"
@@ -149,7 +152,7 @@ def model_digest(model: Any) -> str:
     return UNHASHABLE + callable_name(model)
 
 
-def collect_fingerprints(op: Operator) -> dict[str, dict[str, str]]:
+def fingerprints(op: Operator) -> dict[str, dict[str, str]]:
     """The non-empty fingerprints of ``op`` and every operator nested in it.
 
     The walk follows `Operator.children`, depth first. Each fingerprint is

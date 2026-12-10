@@ -11,9 +11,9 @@ and `pipekit_ops.testing` from all of them.
   `compose`; and the helpers for libraries that write operators (`nested_config`,
   `require_operator`, `resolve_loaded`, `record_under`, `record_moves`).
 - `pipekit_ops.saving`: `dumps`, `loads`, `loads_sandboxed`, `pipeline_hash`
-  with `stable_json` and `sha256_hex`, the fingerprint digests `array_digest`
-  and `model_digest` with `UnhashableStateWarning`, and the stores that `Cache`
-  keeps its entries in.
+  with `stable_json` and `sha256_hex`, `fingerprints` and the digests
+  `array_digest` and `model_digest` with `UnhashableStateWarning`, and the
+  stores that `Cache` keeps its entries in.
 - `pipekit_ops.operators`: the ready-made operators. Blocks, dict and iterable
   plumbing, `Fanout`, control flow, flow limits, schedules, `Cache` and quality
   control.
@@ -171,6 +171,7 @@ from pipekit_ops.saving import (
     allowed,
     array_digest,
     dumps,
+    fingerprints,
     from_state_sandboxed,
     loads,
     loads_sandboxed,
@@ -289,6 +290,7 @@ __all__ = [
     "compute_output_signature",
     "dumps",
     "executor_scope",
+    "fingerprints",
     "from_state_sandboxed",
     "get_adapter",
     "guard",

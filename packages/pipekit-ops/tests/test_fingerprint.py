@@ -22,6 +22,7 @@ from pipekit_ops import (
     Sequential,
     UnhashableStateWarning,
     array_digest,
+    fingerprints,
     model_digest,
     pipeline_hash,
 )
@@ -165,6 +166,13 @@ def test_a_nested_key_changes_a_graph_hash():
 
 def test_equal_nested_state_hashes_equal():
     assert pipeline_hash(_graph(_Vetting())) == pipeline_hash(_graph(_Vetting()))
+
+
+def test_fingerprints_lists_each_operator_by_path():
+    vetting = _Vetting()
+    pipe = Sequential([Identity(), Sequential([Identity(), vetting])])
+    assert fingerprints(pipe) == {"/1/1": vetting.fingerprint()}
+    assert fingerprints(Sequential([Identity()])) == {}
 
 
 def test_fingerprints_are_keyed_by_path():

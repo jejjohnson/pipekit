@@ -449,3 +449,54 @@ def test_registry_loads_an_entry_with_a_pipekit_exception_stored_before_the_area
     write_raw(text.encode(), h, "operator.json")
 
     assert reg.load(h).state == op.state
+
+
+class _Table(Operator):
+    """An operator whose table is outside its config, seen by its fingerprint."""
+
+    def __init__(self, table=None) -> None:
+        np = pytest.importorskip("numpy")
+        self.table = np.ones(3) if table is None else table
+
+    def get_config(self):
+        return {}
+
+    def fingerprint(self):
+        from pipekit_ops import array_digest
+
+        return {"table": array_digest(self.table)}
+
+    def _apply(self, x):
+        return x
+
+
+def test_registry_stores_under_the_hash_that_sees_fingerprints(registry_and_writer):
+    from pipekit_ops import pipeline_hash
+
+    reg, _ = registry_and_writer
+    h = reg.store(_Table(), name="t", weights=b"w")
+    assert h == pipeline_hash(_Table(), b"w")
+    assert reg.load_weights("t") == b"w"
+    # the default table is rebuilt from the config, so the operator round-trips
+    assert pipeline_hash(reg.load(h), b"w") == h
+
+
+def test_registry_refuses_to_rebuild_a_table_it_did_not_store(registry_and_writer):
+    from pipekit_experiment import HashMismatchError
+
+    np = pytest.importorskip("numpy")
+    reg, _ = registry_and_writer
+    h = reg.store(_Table(np.zeros(3)), weights=b"w")
+    assert reg.load_weights(h) == b"w"
+    with pytest.raises(HashMismatchError, match="round-trip"):
+        reg.load(h)
+
+
+def test_registry_load_rejects_tampered_fingerprints(registry_and_writer):
+    from pipekit_experiment import HashMismatchError
+
+    reg, write_raw = registry_and_writer
+    h = reg.store(_Table())
+    write_raw(b'{"/": {"table": "0"}}', h, "fingerprints.json")
+    with pytest.raises(HashMismatchError, match="corrupted"):
+        reg.load_weights(h)
