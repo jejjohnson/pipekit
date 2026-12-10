@@ -244,6 +244,20 @@ def test_a_child_outside_the_state_below_a_private_one_is_seen():
     assert pipeline_hash(a) != pipeline_hash(b)
 
 
+def test_an_off_config_reference_to_an_operator_in_the_state_is_seen():
+    class Holder(Operator):
+        def __init__(self, inner):
+            self.inner = inner
+
+        def get_config(self):
+            return {}
+
+    a, b = _Vetting(key=np.zeros(2)), _Vetting(key=np.ones(2))
+    one = Fanout({"a": a, "b": b, "c": Holder(a)})
+    other = Fanout({"a": a, "b": b, "c": Holder(b)})
+    assert pipeline_hash(one) != pipeline_hash(other)
+
+
 def test_a_child_outside_the_state_is_keyed_by_position():
     class Holder(Operator):
         def __init__(self, inner):
