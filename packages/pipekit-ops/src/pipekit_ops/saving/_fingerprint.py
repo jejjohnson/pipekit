@@ -241,9 +241,14 @@ def state_and_fingerprints(
         record(nodes[key], paths)
 
     # ... and, through `children` of each of them, those whose record is not
+    # under their parent's: kept outside the state, or written elsewhere in it
     def walk(node: Operator, paths: list[list[Any]], above: tuple[int, ...]) -> None:
         for i, child in enumerate(node.children()):
-            if id(child) in above or id(child) in located:
+            if id(child) in above or any(
+                _under(inner, outer)
+                for inner in located.get(id(child), ())
+                for outer in paths
+            ):
                 continue
             where = [[*path, "children", i] for path in paths]
             record(child, where)
@@ -255,6 +260,11 @@ def state_and_fingerprints(
     for key, paths in located.items():
         walk(nodes[key], paths, (key,))
     return state, found
+
+
+def _under(inner: list[Any], outer: list[Any]) -> bool:
+    """True if the state path ``inner`` lies below ``outer``."""
+    return len(inner) > len(outer) and inner[: len(outer)] == outer
 
 
 def _warn_unhashable(node: Operator, printed: dict[str, str]) -> None:
