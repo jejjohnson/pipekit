@@ -204,8 +204,9 @@ def state_and_fingerprints(
         STATE_RECORDS.reset(token)
     # `records` keeps every dict alive, so no id is reused while it is read
     behind = {id(record): node for record, node in records}
-    # every place each operator's record sits in the state: an operator
-    # shared by two branches has two
+    # every place each operator's record sits in the state (an operator
+    # shared by two branches has two), found whether or not `children`
+    # lists the operator
     located: dict[int, list[list[Any]]] = {}
 
     def locate(value: Any, path: list[Any]) -> None:
@@ -222,13 +223,23 @@ def state_and_fingerprints(
     locate(state, [])
     found: dict[str, dict[str, str]] = {}
 
-    def walk(node: Operator, paths: list[list[Any]], above: tuple[int, ...]) -> None:
+    def record(node: Operator, paths: list[list[Any]]) -> None:
         printed = node.fingerprint()
         _check(node, printed)
         if printed:
             for path in paths:
                 found[stable_json(path)] = dict(printed)
             _warn_unhashable(node, printed)
+
+    # every operator whose record is in the state, wherever it is held
+    nodes = {id(node): node for _, node in records}
+    for key, paths in located.items():
+        record(nodes[key], paths)
+
+    # and, through `children`, those whose record is not
+    def walk(node: Operator, paths: list[list[Any]], above: tuple[int, ...]) -> None:
+        if id(node) not in located:
+            record(node, paths)
         for i, child in enumerate(node.children()):
             if id(child) not in above:
                 where = located.get(id(child)) or [
