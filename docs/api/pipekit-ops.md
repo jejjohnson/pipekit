@@ -26,6 +26,7 @@ It also has the helpers for libraries that write operators: `nested_config`, `re
 ## Saving
 
 `pipekit_ops.saving` writes and reads a pipeline's state, hashes it, and holds the stores that `Cache` keeps its entries in.
+`pipeline_hash` also folds in `fingerprints`, each operator's `Operator.fingerprint`: the digests of what its config leaves out, `array_digest` for an array, `model_digest` for a model, and `UnhashableStateWarning` when an operator holds a bare callable it cannot digest.
 
 ::: pipekit_ops.saving
 
@@ -48,5 +49,7 @@ It also has the helpers for libraries that write operators: `nested_config`, `re
 ::: pipekit_ops.observe
 
 ## Testing
+
+`pipekit_ops.testing` has the contract checks for the test suites of libraries that write operators: `assert_round_trip` for the config round trip, `assert_hash_sees` for a field that only a fingerprint records, and `public_operators` for a sweep over a module's operators.
 
 ::: pipekit_ops.testing

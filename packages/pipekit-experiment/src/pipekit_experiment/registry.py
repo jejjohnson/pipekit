@@ -15,6 +15,7 @@ Layout under ``root/`` (or ``s3://bucket/prefix/``):
     <hash>/operator.json   # pipekit operator state (round-trip via Operator.from_state)
     <hash>/weights.bin     # optional raw weight bytes
     <hash>/metadata.json   # tags, training run id, …
+    <hash>/fingerprints.json  # only for operators with a fingerprint
     _tags/<name>           # one-line file holding the target hash
 
 The ``weights.bin`` blob is opaque to the registry — domain
@@ -47,6 +48,15 @@ from typing import Any
 
 from pipekit_ops import Operator, upgrade_state
 from pipekit_ops.saving import pipeline_hash, sha256_hex, stable_json
+
+
+try:
+    from pipekit_ops.saving import fingerprints
+except ImportError:  # pipekit-ops < 0.4.3, where no operator has a fingerprint
+
+    def fingerprints(op: Operator) -> dict[str, dict[str, str]]:
+        """No fingerprints: this pipekit-ops hashes configs only."""
+        return {}
 
 
 class HashMismatchError(ValueError):
@@ -162,6 +172,10 @@ class _ModelRegistryBase:
         self._write_text(stable_json(state), h, "operator.json")
         if weights is not None:
             self._write_bytes(weights, h, "weights.bin")
+        prints = fingerprints(model_op)
+        if prints:
+            # what the hash saw beyond the config, so `_read_verified` can check it
+            self._write_text(stable_json(prints), h, "fingerprints.json")
         merged: dict[str, Any] = {}
         if self._exists(h, "metadata.json"):
             merged = json.loads(self._read_text(h, "metadata.json")).get("tags", {})
@@ -177,7 +191,10 @@ class _ModelRegistryBase:
 
         The stored content is checked against its hash, and so is the
         rebuilt operator: ``pipeline_hash(op, load_weights(ref))`` equals
-        the resolved hash. An entry stored before pipekit 0.2.0 names the
+        the resolved hash. An operator whose `Operator.fingerprint` sees
+        state its config does not record (an array, a model) fails this
+        check unless rebuilding it from its config restores that state;
+        its weights still load. An entry stored before pipekit 0.2.0 names the
         core's modules ``pipekit.*``; it loads when its state matches the
         rebuilt operator's once those names are updated (`upgrade_state`),
         and its operator then hashes to a new value.
@@ -195,7 +212,10 @@ class _ModelRegistryBase:
         # An entry stored before pipekit 0.2.0 names `pipekit.*` modules, so the
         # operator rebuilt from it hashes differently. The text was checked
         # against `h` above; accept it when only those module names differ.
-        renamed = stable_json(upgrade_state(stored)) == stable_json(op.state)
+        # An entry with nothing renamed gets no pass: its operator may hold
+        # state outside its config (a fingerprint) that did not come back.
+        upgraded = stable_json(upgrade_state(stored))
+        renamed = upgraded != stable_json(stored) and upgraded == stable_json(op.state)
         if rebuilt != h and not renamed:
             raise HashMismatchError(
                 f"Model {h!r} in {self._where()} rebuilds to an operator with "
@@ -217,9 +237,10 @@ class _ModelRegistryBase:
     def _read_verified(self, h: str) -> tuple[str, bytes | None]:
         """Read ``operator.json`` and ``weights.bin`` of ``h`` and check them.
 
-        `store` writes ``stable_json(op.state)``, so hashing the stored
-        text with `pipeline_hash`'s framing reproduces ``h`` unless a
-        file changed after it was written. Checking the text (rather than
+        `store` writes ``stable_json(op.state)``, and the operator's
+        `fingerprints` when it has any, so hashing the stored text with
+        `pipeline_hash`'s framing reproduces ``h`` unless a file changed
+        after it was written. Checking the text (rather than
         a rebuilt operator) also covers operators that cannot be rebuilt
         (``forbid_in_yaml``), whose weights are still loadable.
         """
@@ -232,11 +253,16 @@ class _ModelRegistryBase:
             else None
         )
         # The framing of `pipeline_hash`, applied to the stored text.
-        actual = sha256_hex(text, b"\x00", weights or b"")
+        if self._exists(h, "fingerprints.json"):
+            prints = self._read_text(h, "fingerprints.json")
+            actual = sha256_hex(text, b"\x00", prints, b"\x00", weights or b"")
+        else:
+            actual = sha256_hex(text, b"\x00", weights or b"")
         if actual != h:
             raise HashMismatchError(
                 f"Model {h!r} in {self._where()} is corrupted: its stored "
-                f"operator.json and weights.bin hash to {actual!r}."
+                f"operator.json, fingerprints.json and weights.bin hash to "
+                f"{actual!r}."
             )
         return text, weights
 

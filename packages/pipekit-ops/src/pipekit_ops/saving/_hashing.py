@@ -95,16 +95,25 @@ def sha256_hex(*chunks: bytes | str) -> str:
 def pipeline_hash(op: Operator, weights: bytes | None = None) -> str:
     """Content hash of a pipeline's whole configuration, and optional weights.
 
-    ``sha256(stable_json(op.state) ‖ 0x00 ‖ weights)``. ``op.state``
-    records every nested operator and, for a `Graph`, every node and
-    its wiring, so two pipelines get the same hash exactly when they
-    are configured the same. It is the hash the pipekit-experiment
-    registries store under, so ``registry.store(op)`` returns
-    ``pipeline_hash(op)``.
+    ``sha256(stable_json(op.state) ‖ 0x00 ‖ weights)`` when no operator in
+    the pipeline has a fingerprint, and
+    ``sha256(stable_json(op.state) ‖ 0x00 ‖ stable_json(prints) ‖ 0x00 ‖
+    weights)`` when some do, where ``prints`` is `fingerprints` of ``op``:
+    each operator's place in ``op.state`` mapped to its non-empty
+    `Operator.fingerprint`.
+    ``op.state`` records every nested operator and, for a `Graph`, every
+    node and its wiring; the fingerprints add what configs leave out
+    (arrays, models, PRNG keys). Two pipelines get the same hash exactly
+    when they are configured the same and hold the same such state. An
+    operator without a fingerprint hashes as it did before fingerprints
+    existed. It is the hash the pipekit-experiment registries store under,
+    so ``registry.store(op)`` returns ``pipeline_hash(op)``.
 
     Operators that hold closures (``forbid_in_yaml``) are hashed by
     their debug config, which names the callable but not its code: two
-    different lambdas can share a hash.
+    different lambdas can share a hash. A fingerprint value
+    ``"unhashable:<name>"`` says the same of state an operator holds, and
+    warns `UnhashableStateWarning` once per operator class.
 
     Args:
         op: The operator (or pipeline) to hash.
@@ -113,6 +122,10 @@ def pipeline_hash(op: Operator, weights: bytes | None = None) -> str:
     Returns:
         The 64-character lowercase hex digest.
 
+    Raises:
+        TypeError: An operator's fingerprint is not a mapping of strings
+            to strings.
+
     Examples:
         >>> from pipekit_ops import Const
         >>> pipeline_hash(Const(1)) == pipeline_hash(Const(1))
@@ -120,4 +133,12 @@ def pipeline_hash(op: Operator, weights: bytes | None = None) -> str:
         >>> pipeline_hash(Const(1)) == pipeline_hash(Const(2))
         False
     """
-    return sha256_hex(stable_json(op.state), b"\x00", weights or b"")
+    # _fingerprint imports this module's primitives, so import it here.
+    from pipekit_ops.saving._fingerprint import state_and_fingerprints
+
+    record, prints = state_and_fingerprints(op)
+    state = stable_json(record)
+    if not prints:
+        # the framing every hash stored before fingerprints existed used
+        return sha256_hex(state, b"\x00", weights or b"")
+    return sha256_hex(state, b"\x00", stable_json(prints), b"\x00", weights or b"")

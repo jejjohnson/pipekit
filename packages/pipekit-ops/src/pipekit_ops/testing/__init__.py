@@ -5,6 +5,8 @@ Call these from a library's test suite on every operator it ships:
 - `assert_round_trip(op, *inputs)` — the config round-trip contract
   (roadmap gate A1): ``loads(dumps(op))`` has the same `pipeline_hash`
   and returns the same output on a fixed input.
+- `assert_hash_sees(op, field, other_value)` — the fingerprint contract:
+  replacing one field that `get_config()` leaves out changes `pipeline_hash`.
 - `public_operators(module)` — every `Operator` subclass a module
   exports in its ``__all__``, so a sweep can fail on an operator that
   has no test case yet.
@@ -19,6 +21,7 @@ Example::
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Iterator, Mapping
 from types import ModuleType
@@ -30,7 +33,7 @@ from pipekit_ops.saving._hashing import pipeline_hash
 from pipekit_ops.saving._serial import dumps, loads
 
 
-__all__ = ["assert_round_trip", "public_operators"]
+__all__ = ["assert_hash_sees", "assert_round_trip", "public_operators"]
 
 
 def assert_round_trip(op: Operator, *inputs: Any, **kwargs: Any) -> Operator:
@@ -120,6 +123,53 @@ def assert_round_trip(op: Operator, *inputs: Any, **kwargs: Any) -> Operator:
         ) from exc
     _assert_same(actual, expected, f"{name} output")
     return back
+
+
+def assert_hash_sees(op: Operator, field: str, other_value: Any) -> None:
+    """Assert that `pipeline_hash` changes when ``op.<field>`` is replaced.
+
+    A shallow copy of ``op`` gets ``other_value`` as ``field``; its hash
+    must differ from ``op``'s. Use it on every field an operator keeps out
+    of `get_config` (an array, a model, a PRNG key) to check that its
+    `Operator.fingerprint` covers the field. ``op`` itself is not changed.
+
+    Args:
+        op: The operator under test.
+        field: The attribute to replace.
+        other_value: A value that computes something different.
+
+    Raises:
+        AttributeError: ``op`` has no attribute ``field``.
+        AssertionError: the hash did not change, naming the operator and
+            the field.
+
+    Example::
+
+        >>> import numpy as np
+        >>> from pipekit_ops import Operator, array_digest
+        >>> class Lookup(Operator):
+        ...     def __init__(self, table=None):
+        ...         self.table = np.zeros(3) if table is None else table
+        ...     def get_config(self):
+        ...         return {}
+        ...     def fingerprint(self):
+        ...         return {"table": array_digest(self.table)}
+        >>> assert_hash_sees(Lookup(), "table", np.ones(3))
+    """
+    name = type(op).__name__
+    getattr(op, field)  # an unknown field raises AttributeError, not a pass
+    other = copy.copy(op)
+    # frozen operators (dataclasses, Equinox modules) refuse setattr
+    object.__setattr__(other, field, other_value)
+    before, after = pipeline_hash(op), pipeline_hash(other)
+    _require(
+        before != after,
+        (
+            f"{name}: pipeline_hash did not change when {field!r} was replaced "
+            f"({before[:12]}). Add {field!r} to {name}.fingerprint() (or to "
+            "get_config())."
+        ),
+    )
 
 
 def public_operators(module: ModuleType) -> dict[str, type[Operator]]:

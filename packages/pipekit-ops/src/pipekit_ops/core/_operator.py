@@ -34,6 +34,7 @@ from __future__ import annotations
 import inspect
 import sys
 from collections.abc import Callable
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 from pipekit_ops.carriers._adapters import (
@@ -59,6 +60,14 @@ Carrier = Any
 # Shared "argument was omitted" sentinel — distinguishes an omitted
 # parameter from an explicit None (used by `Sequential._apply` and
 # `qc.AssertAttr`).
+#: While `pipekit_ops.fingerprints` builds a pipeline's state, every state
+#: record and the operator it came from, so a fingerprint can be keyed by
+#: where its operator sits in the state.
+STATE_RECORDS: ContextVar[list[tuple[dict[str, Any], Operator]] | None] = ContextVar(
+    "STATE_RECORDS", default=None
+)
+
+
 class _Missing:
     """The type of `_MISSING`; a copy unpickles to the same object."""
 
@@ -329,14 +338,41 @@ class Operator(ConfigMixin):
                 found.extend(v for v in value if isinstance(v, Operator))
         return tuple(found)
 
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of what `get_config` leaves out. The default is ``{}``.
+
+        `pipeline_hash` folds in the fingerprint of every operator in a
+        pipeline, so an operator that holds arrays, a model or a PRNG key
+        outside its config overrides this to make the hash see them. Each
+        value is a digest string: `array_digest` for an array, `model_digest`
+        for a model. A value ``"unhashable:<name>"`` says the operator holds
+        something it cannot digest (a bare callable); `pipeline_hash` then
+        warns `UnhashableStateWarning`. Fingerprints identify an operator;
+        they do not rebuild it, so `loads` never reads them.
+
+        Returns:
+            A mapping from field name to digest; ``{}`` when `get_config`
+            already records everything the operator computes with.
+
+        Example:
+            >>> from pipekit_ops import Identity
+            >>> Identity().fingerprint()
+            {}
+        """
+        return {}
+
     @property
     def state(self) -> dict[str, Any]:
         """Return a JSON-serialisable state record for this operator."""
-        return {
+        record = {
             "module": type(self).__module__,
             "class": type(self).__name__,
             "config": self.get_config(),
         }
+        seen = STATE_RECORDS.get()
+        if seen is not None:
+            seen.append((record, self))
+        return record
 
     @classmethod
     def from_state(cls, state: dict[str, Any]) -> Operator:
