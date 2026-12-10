@@ -363,8 +363,12 @@ def _callable_identity(fn: Any) -> str | None:
     return identity
 
 
-def _static_callables(obj: Any) -> Iterator[Any]:
-    """The callables held in static fields of the Equinox modules in ``obj``."""
+def _static_callables(obj: Any, static: bool = False) -> Iterator[Any]:
+    """The callables held in static fields of the Equinox modules in ``obj``.
+
+    Inside a static field the containers (lists, tuples, dicts) are
+    searched too; ``static`` says whether ``obj`` is inside one.
+    """
     import dataclasses
 
     import equinox as eqx
@@ -372,14 +376,14 @@ def _static_callables(obj: Any) -> Iterator[Any]:
     if isinstance(obj, eqx.Module):
         for field in dataclasses.fields(obj):
             value = getattr(obj, field.name, None)
-            if field.metadata.get("static", False):
-                if callable(value) and not isinstance(value, type):
-                    yield value
-            else:
-                yield from _static_callables(value)
+            yield from _static_callables(
+                value, static or bool(field.metadata.get("static", False))
+            )
     elif isinstance(obj, (list, tuple)):
         for item in obj:
-            yield from _static_callables(item)
+            yield from _static_callables(item, static)
     elif isinstance(obj, dict):
         for key in sorted(obj, key=str):
-            yield from _static_callables(obj[key])
+            yield from _static_callables(obj[key], static)
+    elif static and callable(obj) and not isinstance(obj, type):
+        yield obj
