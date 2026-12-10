@@ -82,6 +82,10 @@ class _Callable(Operator):
         return self.obs_model(x)
 
 
+_IDENTITY = lambda x: x
+_DOUBLE = lambda x: 2 * x
+
+
 class _Gain:
     """A module-level class whose bound method depends on its instance."""
 
@@ -197,6 +201,12 @@ def test_fingerprints_follow_the_saved_state_not_the_build_order():
     other = Fanout({"b": _Vetting(key=np.zeros(2)), "a": _Vetting(window=3)})
     assert pipeline_hash(swapped) == pipeline_hash(plain)
     assert pipeline_hash(swapped) != pipeline_hash(other)
+
+
+def test_a_shared_operator_hashes_like_two_equal_ones():
+    shared = _Vetting(key=np.zeros(2))
+    two = Fanout({"a": _Vetting(key=np.zeros(2)), "b": _Vetting(key=np.zeros(2))})
+    assert pipeline_hash(Fanout({"a": shared, "b": shared})) == pipeline_hash(two)
 
 
 def test_a_child_outside_the_state_is_keyed_by_position():
@@ -373,6 +383,10 @@ def test_model_digest_of_an_equinox_module_with_a_closure_is_unhashable():
     # an object with __call__ has no name of its own
     assert model_digest(Scaled(jnp.ones(3), _Gain(2.0))).startswith(
         "unhashable:Scaled."
+    )
+    # module-level lambdas are told apart by their line
+    assert model_digest(Scaled(jnp.ones(3), _IDENTITY)) != model_digest(
+        Scaled(jnp.ones(3), _DOUBLE)
     )
     # a module-level function, a builtin and a class are named by their module
     assert not model_digest(Scaled(jnp.ones(3), jnp.tanh)).startswith("unhashable")
