@@ -167,7 +167,8 @@ def fingerprints(op: Operator) -> dict[str, dict[str, str]]:
     ``op.state``, as the JSON list of keys and indices that leads to it:
     ``"[]"`` for ``op``, ``'["config", "branches", "a"]'`` for the branch
     ``"a"`` of a `Fanout`. The key therefore follows the saved state, not
-    the order the operators were built in. An operator reached through
+    the order the operators were built in, and an operator placed twice
+    has its fingerprint under both places. An operator reached through
     `Operator.children` whose record is not in the state (a config that
     writes it some other way) is keyed by its parent's path and its
     position among the children. A fingerprint value
@@ -203,13 +204,15 @@ def state_and_fingerprints(
         STATE_RECORDS.reset(token)
     # `records` keeps every dict alive, so no id is reused while it is read
     behind = {id(record): node for record, node in records}
-    located: dict[int, list[Any]] = {id(op): []}
+    # every place each operator's record sits in the state: an operator
+    # shared by two branches has two
+    located: dict[int, list[list[Any]]] = {}
 
     def locate(value: Any, path: list[Any]) -> None:
         if isinstance(value, dict):
             node = behind.get(id(value))
             if node is not None:
-                located.setdefault(id(node), path)
+                located.setdefault(id(node), []).append(path)
             for key in sorted(value, key=str):
                 locate(value[key], [*path, key])
         elif isinstance(value, (list, tuple)):
@@ -219,18 +222,21 @@ def state_and_fingerprints(
     locate(state, [])
     found: dict[str, dict[str, str]] = {}
 
-    def walk(node: Operator, path: list[Any], above: tuple[int, ...]) -> None:
+    def walk(node: Operator, paths: list[list[Any]], above: tuple[int, ...]) -> None:
         printed = node.fingerprint()
         _check(node, printed)
         if printed:
-            found.setdefault(stable_json(path), dict(printed))
+            for path in paths:
+                found[stable_json(path)] = dict(printed)
             _warn_unhashable(node, printed)
         for i, child in enumerate(node.children()):
             if id(child) not in above:
-                where = located.get(id(child), [*path, "children", i])
+                where = located.get(id(child)) or [
+                    [*path, "children", i] for path in paths
+                ]
                 walk(child, where, (*above, id(child)))
 
-    walk(op, [], (id(op),))
+    walk(op, located.get(id(op)) or [[]], (id(op),))
     return state, found
 
 
@@ -324,8 +330,9 @@ def _callable_identity(fn: Any) -> str | None:
     A closure, a function defined inside another function, a method bound
     to an object, or an object with ``__call__`` (which has no qualified
     name of its own) can share a name with another that computes something
-    else. A module-level function, a lambda included (Equinox's MLP holds
-    one), is identified by its module.
+    else. A module-level function is identified by its module and name; a
+    module-level lambda (Equinox's MLP holds one) also by the line it
+    starts on, since every lambda is named ``<lambda>``.
     """
     name = getattr(fn, "__qualname__", None)
     bound = getattr(fn, "__self__", None)
@@ -336,7 +343,13 @@ def _callable_identity(fn: Any) -> str | None:
         or not isinstance(bound, (types.ModuleType, type, type(None)))
     ):
         return None
-    return f"callable:{getattr(fn, '__module__', None) or ''}.{name}"
+    identity = f"callable:{getattr(fn, '__module__', None) or ''}.{name}"
+    if "<lambda>" in name:
+        code = getattr(fn, "__code__", None)
+        if code is None:
+            return None
+        identity += f":{code.co_firstlineno}"
+    return identity
 
 
 def _static_callables(obj: Any) -> Iterator[Any]:
