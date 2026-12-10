@@ -224,6 +224,26 @@ def test_a_child_in_the_state_but_not_in_children_is_seen():
     assert pipeline_hash(a) != pipeline_hash(b)
 
 
+def test_a_child_outside_the_state_below_a_private_one_is_seen():
+    class Holder(Operator):
+        def __init__(self, inner):
+            self.inner = inner
+
+        def get_config(self):
+            return {}
+
+    class Private(Operator):
+        def __init__(self, inner):
+            self._inner = inner
+
+        def get_config(self):
+            return {"inner": nested_config(self._inner)}
+
+    a = Private(Holder(_Vetting(key=np.zeros(2))))
+    b = Private(Holder(_Vetting(key=np.ones(2))))
+    assert pipeline_hash(a) != pipeline_hash(b)
+
+
 def test_a_child_outside_the_state_is_keyed_by_position():
     class Holder(Operator):
         def __init__(self, inner):
@@ -325,6 +345,13 @@ def test_array_digest_sees_the_fields_of_a_structured_dtype():
     b = np.zeros(2, dtype=[("b", "<f4")])
     assert array_digest(a) != array_digest(b)
     assert array_digest(a) == array_digest(np.zeros(2, dtype=[("a", "<i4")]))
+
+
+def test_array_digest_tells_extended_dtypes_from_void():
+    ml_dtypes = pytest.importorskip("ml_dtypes")
+    bf16 = np.zeros(3, dtype=ml_dtypes.bfloat16)
+    assert array_digest(bf16) != array_digest(np.zeros(3, dtype="V2"))
+    assert array_digest(bf16) == array_digest(np.zeros(3, dtype=ml_dtypes.bfloat16))
 
 
 def test_array_digest_refuses_object_arrays():
@@ -431,6 +458,8 @@ def test_model_digest_sees_static_callables():
     assert model_digest(relu) == model_digest(Act(weight, jax.nn.relu))
     assert model_digest(relu) != model_digest(gelu)
     assert model_digest(Act(weight, make(2.0))) == "unhashable:Act.fn"
+    # an opaque object, static or a leaf, has nothing to digest
+    assert model_digest(Act(weight, object())) == "unhashable:Act.object"
     # callables in a static container are checked too
     assert model_digest(Act(weight, (make(2.0),))) == "unhashable:Act.fn"
     assert model_digest(Act(weight, {"f": jax.nn.relu})) != model_digest(

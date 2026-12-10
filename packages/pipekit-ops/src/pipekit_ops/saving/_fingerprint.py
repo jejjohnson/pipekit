@@ -104,9 +104,13 @@ def array_digest(x: Any) -> str:
         )
     shape = list(array.shape)  # ascontiguousarray makes a 0-d array 1-d
     data = np.ascontiguousarray(array).astype(array.dtype.newbyteorder("<"), copy=False)
-    # a structured dtype's ``str`` is only its size (``|V8``); ``descr`` has
-    # its fields' names and types
-    dtype = str(data.dtype.descr) if data.dtype.names else data.dtype.str
+    # a structured dtype's ``str`` is only its size (``|V8``), and so is an
+    # extended one's (bfloat16 is ``<V2``): ``descr`` has a structured
+    # dtype's fields, and the name tells the extended ones apart
+    if data.dtype.names:
+        dtype = str(data.dtype.descr)
+    else:
+        dtype = f"{data.dtype.str}:{data.dtype.name}"
     return sha256_hex(
         kind,
         dtype,
@@ -124,14 +128,14 @@ def model_digest(model: Any) -> str:
     - An Equinox module: ``sha256(class path ‖ str(treedef) ‖ leaf bytes)``.
       The tree structure carries the static fields (sizes, flags), which
       ``eqx.tree_serialise_leaves`` does not write; each leaf is digested
-      (an array by `array_digest`, anything else that is not callable by
-      its JSON), and each callable, a leaf or a static field, by its module
-      and qualified name. Memory addresses in the tree structure are
-      removed so the digest is the same in every process. A module holding
-      a callable that its name does not identify gives
-      ``"unhashable:<class>.<name>"`` instead: a closure, a function
-      defined inside another function, a method bound to an object, or an
-      object with a ``__call__`` method.
+      (an array by `array_digest`, a number or string by its repr), and
+      each callable, a leaf or a static field, by its module and qualified
+      name. Memory addresses in the tree structure are removed so the
+      digest is the same in every process. A module holding a callable
+      that its name does not identify (a closure, a function defined
+      inside another function, a method bound to an object, an object with
+      a ``__call__`` method), or any other object with no value of its
+      own, gives ``"unhashable:<class>.<name>"`` instead.
     - Anything else (a bare Python callable): ``"unhashable:<name>"``,
       which makes `pipeline_hash` warn `UnhashableStateWarning`.
 
@@ -231,23 +235,25 @@ def state_and_fingerprints(
                 found[stable_json(path)] = dict(printed)
             _warn_unhashable(node, printed)
 
-    # every operator whose record is in the state, wherever it is held
+    # every operator whose record is in the state, wherever it is held ...
     nodes = {id(node): node for _, node in records}
     for key, paths in located.items():
         record(nodes[key], paths)
 
-    # and, through `children`, those whose record is not
+    # ... and, through `children` of each of them, those whose record is not
     def walk(node: Operator, paths: list[list[Any]], above: tuple[int, ...]) -> None:
-        if id(node) not in located:
-            record(node, paths)
         for i, child in enumerate(node.children()):
-            if id(child) not in above:
-                where = located.get(id(child)) or [
-                    [*path, "children", i] for path in paths
-                ]
-                walk(child, where, (*above, id(child)))
+            if id(child) in above or id(child) in located:
+                continue
+            where = [[*path, "children", i] for path in paths]
+            record(child, where)
+            walk(child, where, (*above, id(child)))
 
+    if id(op) not in located:
+        record(op, [[]])
     walk(op, located.get(id(op)) or [[]], (id(op),))
+    for key, paths in located.items():
+        walk(nodes[key], paths, (key,))
     return state, found
 
 
@@ -316,23 +322,42 @@ def _equinox_digest(model: Any) -> str:
         _ADDRESS.sub("", str(treedef)),
     ]
     for leaf in leaves:
-        if hasattr(leaf, "dtype") and hasattr(leaf, "shape"):
-            digest = array_digest(leaf)
-        elif callable(leaf):
-            digest = _callable_identity(leaf)
-            if digest is None:
-                return f"{UNHASHABLE}{cls.__name__}.{callable_name(leaf)}"
-        else:
-            digest = _ADDRESS.sub("", f"{type(leaf).__name__}:{stable_json(leaf)}")
-        chunks += [b"\x00", digest]
-    # a static callable is in the tree structure only as its repr, which
-    # loses its identity once the address is removed
-    for fn in _static_callables(model):
-        digest = _callable_identity(fn)
+        digest = _value_identity(leaf)
         if digest is None:
-            return f"{UNHASHABLE}{cls.__name__}.{callable_name(fn)}"
+            return f"{UNHASHABLE}{cls.__name__}.{_name(leaf)}"
+        chunks += [b"\x00", digest]
+    # a static value is in the tree structure only as its repr, which says
+    # nothing of a callable or an object once the address is removed
+    for value in _static_values(model):
+        digest = _value_identity(value)
+        if digest is None:
+            return f"{UNHASHABLE}{cls.__name__}.{_name(value)}"
         chunks += [b"\x00", digest]
     return sha256_hex(*chunks)
+
+
+def _value_identity(value: Any) -> str | None:
+    """A string that identifies a value of an Equinox module, or None.
+
+    An array is identified by `array_digest`, a callable by
+    `_callable_identity`, and ``None``, a bool, a number or a string by its
+    type and repr. Anything else (an object whose repr is only its class
+    and address) has no identity.
+    """
+    if hasattr(value, "dtype") and hasattr(value, "shape"):
+        return array_digest(value)
+    if callable(value) and not isinstance(value, type):
+        return _callable_identity(value)
+    if value is None or isinstance(value, (bool, int, float, complex, str)):
+        return f"{type(value).__name__}:{value!r}"
+    if isinstance(value, type):
+        return f"type:{value.__module__}.{value.__qualname__}"
+    return None
+
+
+def _name(value: Any) -> str:
+    """A callable's name, or a value's type name, for an unhashable digest."""
+    return callable_name(value) if callable(value) else type(value).__name__
 
 
 def _callable_identity(fn: Any) -> str | None:
@@ -363,8 +388,8 @@ def _callable_identity(fn: Any) -> str | None:
     return identity
 
 
-def _static_callables(obj: Any, static: bool = False) -> Iterator[Any]:
-    """The callables held in static fields of the Equinox modules in ``obj``.
+def _static_values(obj: Any, static: bool = False) -> Iterator[Any]:
+    """The values held in static fields of the Equinox modules in ``obj``.
 
     Inside a static field the containers (lists, tuples, dicts) are
     searched too; ``static`` says whether ``obj`` is inside one.
@@ -376,14 +401,14 @@ def _static_callables(obj: Any, static: bool = False) -> Iterator[Any]:
     if isinstance(obj, eqx.Module):
         for field in dataclasses.fields(obj):
             value = getattr(obj, field.name, None)
-            yield from _static_callables(
+            yield from _static_values(
                 value, static or bool(field.metadata.get("static", False))
             )
     elif isinstance(obj, (list, tuple)):
         for item in obj:
-            yield from _static_callables(item, static)
+            yield from _static_values(item, static)
     elif isinstance(obj, dict):
         for key in sorted(obj, key=str):
-            yield from _static_callables(obj[key], static)
-    elif static and callable(obj) and not isinstance(obj, type):
+            yield from _static_values(obj[key], static)
+    elif static:
         yield obj
