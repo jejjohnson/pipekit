@@ -75,6 +75,13 @@ def test_the_default_writes_one_file_per_tag(make_registry):
     assert reg.resolve_tag("v1") == h1
 
 
+def test_the_default_lists_a_tag_whose_name_ends_in_tmp(make_registry):
+    reg = make_registry()
+    h = reg.store(Const(1), name="candidate.tmp")
+    assert reg.tag_store.names() == ["candidate.tmp"]
+    assert reg.resolve_tag("candidate.tmp") == h
+
+
 def test_the_default_reads_tags_written_before_tag_stores(make_registry):
     reg = make_registry()
     h = reg.store(Const(1))

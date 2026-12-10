@@ -100,16 +100,18 @@ def array_digest(x: Any) -> str:
             "array_digest cannot digest an array of Python objects: its bytes "
             "are pointers. Digest the objects themselves."
         )
-    array = np.ascontiguousarray(array).astype(
-        array.dtype.newbyteorder("<"), copy=False
-    )
+    shape = list(array.shape)  # ascontiguousarray makes a 0-d array 1-d
+    data = np.ascontiguousarray(array).astype(array.dtype.newbyteorder("<"), copy=False)
+    # a structured dtype's ``str`` is only its size (``|V8``); ``descr`` has
+    # its fields' names and types
+    dtype = str(data.dtype.descr) if data.dtype.names else data.dtype.str
     return sha256_hex(
         kind,
-        array.dtype.str,
+        dtype,
         b"\x00",
-        stable_json(list(array.shape)),
+        stable_json(shape),
         b"\x00",
-        array.tobytes(order="C"),
+        data.tobytes(order="C"),
     )
 
 
@@ -123,7 +125,10 @@ def model_digest(model: Any) -> str:
       not write, and each leaf is digested: an array by `array_digest`, a
       callable by its module and qualified name, anything else by its
       JSON. Memory addresses in the tree structure are removed so the
-      digest is the same in every process.
+      digest is the same in every process. A module with a callable leaf
+      that its name does not identify (a closure, or a function defined
+      inside another function) gives ``"unhashable:<class>.<name>"``
+      instead.
     - Anything else (a bare Python callable): ``"unhashable:<name>"``,
       which makes `pipeline_hash` warn `UnhashableStateWarning`.
 
@@ -148,6 +153,9 @@ def model_digest(model: Any) -> str:
     if isinstance(model, Operator):
         return pipeline_hash(model)
     if _is_equinox_module(model):
+        hidden = _hidden_callable(model)
+        if hidden is not None:
+            return f"{UNHASHABLE}{type(model).__name__}.{hidden}"
         return _equinox_digest(model)
     return UNHASHABLE + callable_name(model)
 
@@ -196,7 +204,6 @@ def _warn_unhashable(node: Operator, printed: dict[str, str]) -> None:
     hidden = sorted(k for k, v in printed.items() if v.startswith(UNHASHABLE))
     if not hidden:
         return
-    _WARNED.add(cls)
     warnings.warn(
         f"{cls.__name__} holds {', '.join(hidden)} with no content to digest, so "
         "pipeline_hash does not change when it changes. Make it an Operator or an "
@@ -205,6 +212,8 @@ def _warn_unhashable(node: Operator, printed: dict[str, str]) -> None:
         # point at the caller of pipeline_hash, however deep the walk went
         skip_file_prefixes=(os.path.dirname(os.path.dirname(__file__)),),
     )
+    # after the warning: one turned into an error must raise on every call
+    _WARNED.add(cls)
 
 
 def _check(node: Operator, printed: Any) -> None:
@@ -254,6 +263,24 @@ def _equinox_digest(model: Any) -> str:
     for leaf in leaves:
         chunks += [b"\x00", _leaf_digest(leaf)]
     return sha256_hex(*chunks)
+
+
+def _hidden_callable(model: Any) -> str | None:
+    """The name of a callable leaf of ``model`` that its name does not identify.
+
+    A closure, or a function defined inside another function: two of them
+    can share a name and compute different things. A module-level function
+    (a lambda included, as Equinox's MLP holds) is named by its module.
+    """
+    import jax
+
+    for leaf in jax.tree_util.tree_leaves(model):
+        if not callable(leaf) or hasattr(leaf, "dtype"):
+            continue
+        name = getattr(leaf, "__qualname__", "") or ""
+        if getattr(leaf, "__closure__", None) or "<locals>" in name:
+            return callable_name(leaf)
+    return None
 
 
 def _leaf_digest(leaf: Any) -> str:

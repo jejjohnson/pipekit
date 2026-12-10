@@ -444,11 +444,8 @@ class LocalModelRegistry(_ModelRegistryBase):
         return sorted(p.name for p in self.root.iterdir() if p.is_dir())
 
     def _files(self, *parts: str) -> list[str]:
-        # an interrupted `_atomic_write` can leave a ``.tmp`` file behind
         return sorted(
-            p.name
-            for p in self.root.joinpath(*parts).iterdir()
-            if p.is_file() and not p.name.endswith(".tmp")
+            p.name for p in self.root.joinpath(*parts).iterdir() if p.is_file()
         )
 
     def _where(self) -> str:
