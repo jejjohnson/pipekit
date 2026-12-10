@@ -81,6 +81,16 @@ class _Callable(Operator):
         return self.obs_model(x)
 
 
+class _Gain:
+    """A module-level class whose bound method depends on its instance."""
+
+    def __init__(self, gain: float) -> None:
+        self.gain = gain
+
+    def apply(self, x):
+        return self.gain * x
+
+
 def _graph(vetting: Operator) -> Graph:
     x = Input("x")
     return Graph(inputs={"x": x}, outputs={"y": (Identity() | vetting)(x)})
@@ -330,6 +340,13 @@ def test_model_digest_of_an_equinox_module_with_a_closure_is_unhashable():
 
     model = Scaled(jnp.ones(3), make(2.0))
     assert model_digest(model) == "unhashable:Scaled.fn"
+    # a bound method carries its object
+    assert model_digest(Scaled(jnp.ones(3), _Gain(2.0).apply)).startswith(
+        "unhashable:Scaled."
+    )
+    # a module-level function, a builtin and a class are named by their module
+    assert not model_digest(Scaled(jnp.ones(3), jnp.tanh)).startswith("unhashable")
+    assert not model_digest(Scaled(jnp.ones(3), abs)).startswith("unhashable")
     assert (
         model_digest(Scaled(jnp.ones(3), lambda x: x)) == "unhashable:Scaled.<lambda>"
     )
