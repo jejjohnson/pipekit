@@ -13,7 +13,7 @@ $$
 
 where $s$ is the operator's state record (the nested module, class and config of `Operator.state`), $\mathrm{json}$ writes it with sorted keys, $w \in \{0, \dots, 255\}^{N_w}$ are the $N_w$ weight bytes ($N_w = 0$ when there are none), $\Vert$ joins byte strings, $\mathtt{0x00}$ is one zero byte that separates the two parts, and $h$ is the 64-character hex digest. It is `pipekit_ops.pipeline_hash(op, weights)`, the hash pipekit-ops uses wherever something must recognise the same pipeline again, so `store` returns it and you can compute it before storing anything.
 
-`store(op, weights=...)` writes three files under `<root>/<h>/`: `operator.json` (the state, as the stable JSON above), `weights.bin` (the bytes, if there are any) and `metadata.json` (the tags). Storing the same content twice writes the same files again and merges the new tags into the old ones, so a later `store` that omits a tag never wipes it. `b""` and `None` hash alike, and `store` treats `b""` as no weights, so the layout never depends on which one you passed. Tag names live in `<root>/_tags/<name>`, one file per tag holding one hash.
+`store(op, weights=...)` writes three files under `<root>/<h>/`: `operator.json` (the state, as the stable JSON above), `weights.bin` (the bytes, if there are any) and `metadata.json` (the tags). Storing the same content twice writes the same files again and merges the new tags into the old ones, so a later `store` that omits a tag never wipes it. `b""` and `None` hash alike, and `store` treats `b""` as no weights, so the layout never depends on which one you passed. Tag names live in `<root>/_tags/<name>`, one file per tag holding one hash, unless the registry was given another [tag store](#qs-exp-tag-store).
 
 ```python
 import tempfile
@@ -121,6 +121,49 @@ print(refused, promoted, registry.resolve_tag("detector") == v1)
 ```
 
 This prints `True 2.5 True`: the plain `tag` call was refused, the promoted threshold was 2.5, and after the rollback the tag names $h$ of the first model again.
+
+(qs-exp-tag-store)=
+## Keep promotion where its owner is
+
+Which model is in production is often decided somewhere else, for example in an application database with an audit trail of who promoted what. If the registry kept its own `_tags/` files as well, there would be two answers that can disagree. Both registries therefore delegate `tag` and `resolve_tag` to a `TagStore`, a protocol with `set(name, hash, *, force)`, `get(name)` and `names()`, and keep only the bytes themselves. The default, `FileTagStore`, is the `_tags/<name>` files above; pass another store as `tags=` and no tag file is written. The registry checks the name and that it holds the hash before the store is called, so a store never sees an unknown hash, and `registry.tag_store` returns the store.
+
+```python
+import tempfile
+
+import pipekit_experiment as pe
+from pipekit_ops import Const
+
+
+# user
+# a stand-in for a database table of promotions
+class PromotionTable:
+    def __init__(self):
+        self.rows = {}
+
+    def set(self, name, hash, *, force=False):
+        if name in self.rows and not force:
+            raise FileExistsError(name)
+        self.rows[name] = hash
+
+    def get(self, name):
+        return self.rows[name]
+
+    def names(self):
+        return sorted(self.rows)
+
+
+# today (pipekit-experiment)
+registry = pe.LocalModelRegistry(tempfile.mkdtemp(), tags=PromotionTable())
+v1 = registry.store(Const(3.0), name="production")
+# today (pipekit-experiment)
+# the tag lives in the table; the registry still loads by it
+in_service = registry.load("production")(None)
+in_table = registry.tag_store.rows == {"production": v1}
+print(in_service, in_table, isinstance(registry.tag_store, pe.TagStore))
+print((registry.root / "_tags").exists())
+```
+
+This prints `3.0 True True` and then `False`: the tag resolved through the table, which satisfies `TagStore` by shape, and the registry wrote no `_tags/` directory. A store backed by Postgres does the same with an `UPDATE` in `set` and a `SELECT` in `get`; it lives in the application, not in pipekit.
 
 (qs-exp-forbid)=
 ## Operators that do not round-trip

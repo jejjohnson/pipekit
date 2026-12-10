@@ -4,12 +4,13 @@ The boundary between pipekit pipelines and external orchestration
 tools (DVC, Hydra, Metaflow, …). Two pieces:
 
 - **Protocols** (`protocols`): `ExperimentTracker`, `MetricWriter`,
-  `ModelRegistry` — runtime-checkable seams that tool integrations satisfy
-  structurally.
+  `ModelRegistry`, `TagStore` — runtime-checkable seams that tool
+  integrations satisfy structurally.
 - **Run records** (`run`): `Run`, `RunMetrics`, `RunArtifacts`.
 - **Model registry** (`registry`): `LocalModelRegistry` (always
   available); `S3ModelRegistry` (behind ``[s3]`` extra, fsspec-backed);
-  `HashMismatchError` when stored content no longer matches its hash.
+  `FileTagStore`, their default `TagStore`; `HashMismatchError` when
+  stored content no longer matches its hash.
 - **Artifacts** (`artifacts`): `TrainingArtifact`, `InferenceArtifact`.
 - **Provenance** (`provenance`): `provenance`, the package versions and git commit
   of a run.
@@ -28,9 +29,15 @@ See master plan Report 12.
 """
 
 from pipekit_experiment.artifacts import InferenceArtifact, TrainingArtifact
-from pipekit_experiment.protocols import ExperimentTracker, MetricWriter, ModelRegistry
+from pipekit_experiment.protocols import (
+    ExperimentTracker,
+    MetricWriter,
+    ModelRegistry,
+    TagStore,
+)
 from pipekit_experiment.provenance import provenance
 from pipekit_experiment.registry import (
+    FileTagStore,
     HashMismatchError,
     LocalModelRegistry,
     S3ModelRegistry,
@@ -43,6 +50,7 @@ from pipekit_experiment.writers import FanoutWriter, JSONLWriter
 __all__ = [
     "ExperimentTracker",
     "FanoutWriter",
+    "FileTagStore",
     "HashMismatchError",
     "InferenceArtifact",
     "JSONLWriter",
@@ -54,6 +62,7 @@ __all__ = [
     "RunMetrics",
     "S3ModelRegistry",
     "StepStore",
+    "TagStore",
     "TrainingArtifact",
     "provenance",
 ]

@@ -1,12 +1,14 @@
-"""Three protocols — `ExperimentTracker`, `MetricWriter` and `ModelRegistry`.
+"""Four protocols — `ExperimentTracker`, `MetricWriter`, `ModelRegistry`, `TagStore`.
 
 The seam between pipekit pipelines and external orchestration tools.
 Adapters (MLflow, W&B, DVC, Hydra, Metaflow) satisfy these protocols
 structurally — no inheritance from pipekit-experiment is required.
 `MetricWriter` is the one sink for the numbers of a loop's steps, used by
 pipekit-train's `TrainingLoop` and by sesmax-experiment's run record.
+`TagStore` is where a registry's tag names live, so promotion can stay with
+whoever owns it (a database) while the bytes stay in the registry.
 
-All three protocols are runtime-checkable.
+All four protocols are runtime-checkable.
 
 See master plan Report 12, section 2.2.
 """
@@ -103,3 +105,39 @@ class ModelRegistry(Protocol):
 
     def tag(self, hash: str, name: str, *, force: bool = False) -> None:
         """Bind ``name`` to ``hash``. ``force=True`` allows re-tagging."""
+
+
+@runtime_checkable
+class TagStore(Protocol):
+    """Where a model registry binds tag names to content hashes.
+
+    The registries delegate `ModelRegistry.tag` and ``resolve_tag`` to a
+    tag store and keep the bytes themselves. The default,
+    `pipekit_experiment.FileTagStore`, writes the ``_tags/<name>`` files
+    beside the models; an application whose promotion lives elsewhere (a
+    database with an audit trail) passes its own store as ``tags=``.
+
+    The registry validates ``name`` and ``hash`` and checks that it holds
+    ``hash`` before it calls `set`, so a store never sees an unknown hash.
+    """
+
+    def set(self, name: str, hash: str, *, force: bool = False) -> None:
+        """Bind ``name`` to ``hash``.
+
+        Raises:
+            FileExistsError: ``name`` is already bound and ``force`` is
+                false.
+        """
+        ...
+
+    def get(self, name: str) -> str:
+        """Return the hash bound to ``name``.
+
+        Raises:
+            KeyError: ``name`` is not bound.
+        """
+        ...
+
+    def names(self) -> builtins.list[str]:
+        """Return every bound tag name, sorted."""
+        ...
