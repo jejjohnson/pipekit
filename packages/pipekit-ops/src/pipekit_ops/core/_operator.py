@@ -329,6 +329,29 @@ class Operator(ConfigMixin):
                 found.extend(v for v in value if isinstance(v, Operator))
         return tuple(found)
 
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of what `get_config` leaves out. The default is ``{}``.
+
+        `pipeline_hash` folds in the fingerprint of every operator in a
+        pipeline, so an operator that holds arrays, a model or a PRNG key
+        outside its config overrides this to make the hash see them. Each
+        value is a digest string: `array_digest` for an array, `model_digest`
+        for a model. A value ``"unhashable:<name>"`` says the operator holds
+        something it cannot digest (a bare callable); `pipeline_hash` then
+        warns `UnhashableStateWarning`. Fingerprints identify an operator;
+        they do not rebuild it, so `loads` never reads them.
+
+        Returns:
+            A mapping from field name to digest; ``{}`` when `get_config`
+            already records everything the operator computes with.
+
+        Example:
+            >>> from pipekit_ops import Identity
+            >>> Identity().fingerprint()
+            {}
+        """
+        return {}
+
     @property
     def state(self) -> dict[str, Any]:
         """Return a JSON-serialisable state record for this operator."""

@@ -1,0 +1,264 @@
+"""Digests of what an operator's config leaves out, for `pipeline_hash`.
+
+`Operator.fingerprint` returns them; this module digests the values an
+operator holds outside `Operator.get_config` and gathers the fingerprints
+of a whole pipeline.
+
+- `array_digest` — ``sha256(dtype ‖ shape ‖ C-order bytes)`` of an array.
+- `model_digest` — the digest of a model: its `pipeline_hash` for an
+  `Operator`, ``sha256(class path ‖ str(treedef) ‖ leaf bytes)`` for an
+  Equinox module, and ``"unhashable:<name>"`` for anything else.
+- `UnhashableStateWarning` — what `pipeline_hash` warns when a fingerprint
+  says ``"unhashable:<name>"``.
+
+NumPy, JAX and Equinox are imported only when a value needs them, so
+pipekit-ops keeps no dependency.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import warnings
+from typing import TYPE_CHECKING, Any
+
+from pipekit_ops.core._operator import callable_name
+from pipekit_ops.saving._hashing import sha256_hex, stable_json
+
+
+if TYPE_CHECKING:
+    from pipekit_ops.core._operator import Operator
+
+
+__all__ = ["UnhashableStateWarning", "array_digest", "model_digest"]
+
+#: The prefix of a fingerprint value that names something it cannot digest.
+UNHASHABLE = "unhashable:"
+
+#: Memory addresses in a repr (``<function f at 0x7f…>``) differ per process.
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
+
+#: The operator classes `pipeline_hash` has already warned about.
+_WARNED: set[type] = set()
+
+
+class UnhashableStateWarning(UserWarning):
+    """An operator holds state that `pipeline_hash` cannot see.
+
+    `pipeline_hash` warns it once per operator class, when the class's
+    `Operator.fingerprint` has a value ``"unhashable:<name>"`` (a bare
+    Python callable, whose closure has no bytes to digest). Two such
+    operators that differ only in that state hash alike. Turn it into an
+    error where a pipeline must be identifiable::
+
+        warnings.simplefilter("error", UnhashableStateWarning)
+    """
+
+
+def array_digest(x: Any) -> str:
+    """The digest of an array: ``sha256(dtype ‖ shape ‖ C-order bytes)``.
+
+    The bytes are written little-endian and in C order, so the digest
+    does not depend on the array's memory layout or on the machine. A JAX
+    PRNG key array is digested by its key data, with the key's
+    implementation in the dtype part. Needs NumPy, imported on the first
+    call.
+
+    Args:
+        x: An array, or anything `numpy.asarray` accepts (a JAX array, a
+            list, a number).
+
+    Returns:
+        The 64-character lowercase hex digest.
+
+    Raises:
+        TypeError: ``x`` is an array of Python objects, whose bytes are
+            pointers.
+
+    Example:
+        >>> import numpy as np
+        >>> array_digest(np.ones(3)) == array_digest([1.0, 1.0, 1.0])
+        True
+        >>> array_digest(np.ones(3)) == array_digest(np.ones(3, np.float32))
+        False
+    """
+    import numpy as np
+
+    kind = ""
+    if _is_prng_key(x):
+        import jax
+
+        kind = str(x.dtype)
+        x = jax.random.key_data(x)
+    array = np.asarray(x)
+    if array.dtype.hasobject:
+        raise TypeError(
+            "array_digest cannot digest an array of Python objects: its bytes "
+            "are pointers. Digest the objects themselves."
+        )
+    array = np.ascontiguousarray(array).astype(
+        array.dtype.newbyteorder("<"), copy=False
+    )
+    return sha256_hex(
+        kind,
+        array.dtype.str,
+        b"\x00",
+        stable_json(list(array.shape)),
+        b"\x00",
+        array.tobytes(order="C"),
+    )
+
+
+def model_digest(model: Any) -> str:
+    """The digest of a model an operator holds outside its config.
+
+    - An `Operator`: its `pipeline_hash`.
+    - An Equinox module: ``sha256(class path ‖ str(treedef) ‖ leaf bytes)``.
+      The tree structure carries the static fields (sizes, activation
+      functions marked static), which ``eqx.tree_serialise_leaves`` does
+      not write, and each leaf is digested: an array by `array_digest`, a
+      callable by its module and qualified name, anything else by its
+      JSON. Memory addresses in the tree structure are removed so the
+      digest is the same in every process.
+    - Anything else (a bare Python callable): ``"unhashable:<name>"``,
+      which makes `pipeline_hash` warn `UnhashableStateWarning`.
+
+    Args:
+        model: The model.
+
+    Returns:
+        A 64-character hex digest, or ``"unhashable:<name>"``.
+
+    Example:
+        >>> from pipekit_ops import Const, pipeline_hash
+        >>> model_digest(Const(1)) == pipeline_hash(Const(1))
+        True
+        >>> def obs_model(x):
+        ...     return x
+        >>> model_digest(obs_model)
+        'unhashable:obs_model'
+    """
+    from pipekit_ops.core._operator import Operator
+    from pipekit_ops.saving._hashing import pipeline_hash
+
+    if isinstance(model, Operator):
+        return pipeline_hash(model)
+    if _is_equinox_module(model):
+        return _equinox_digest(model)
+    return UNHASHABLE + callable_name(model)
+
+
+def collect_fingerprints(op: Operator) -> dict[str, dict[str, str]]:
+    """The non-empty fingerprints of ``op`` and every operator nested in it.
+
+    The walk follows `Operator.children`, depth first. Each fingerprint is
+    keyed by its operator's path: ``"/"`` for ``op``, ``"/0"`` for its
+    first child, ``"/0/1"`` for that child's second, so the keys are the
+    same for two pipelines built the same way. An operator found again
+    below itself is not walked twice. A fingerprint value
+    ``"unhashable:<name>"`` warns `UnhashableStateWarning`, once per
+    operator class.
+
+    Args:
+        op: The operator (or pipeline).
+
+    Returns:
+        A mapping from path to fingerprint, without the empty ones.
+
+    Raises:
+        TypeError: A fingerprint is not a mapping of strings to strings.
+    """
+    found: dict[str, dict[str, str]] = {}
+
+    def walk(node: Operator, path: str, above: tuple[int, ...]) -> None:
+        printed = node.fingerprint()
+        _check(node, printed)
+        if printed:
+            found[path] = dict(printed)
+            _warn_unhashable(node, printed)
+        for i, child in enumerate(node.children()):
+            if id(child) not in above:
+                walk(child, f"{path.rstrip('/')}/{i}", (*above, id(child)))
+
+    walk(op, "/", (id(op),))
+    return found
+
+
+def _warn_unhashable(node: Operator, printed: dict[str, str]) -> None:
+    """Warn `UnhashableStateWarning` the first time ``node``'s class hides state."""
+    cls = type(node)
+    if cls in _WARNED:
+        return
+    hidden = sorted(k for k, v in printed.items() if v.startswith(UNHASHABLE))
+    if not hidden:
+        return
+    _WARNED.add(cls)
+    warnings.warn(
+        f"{cls.__name__} holds {', '.join(hidden)} with no content to digest, so "
+        "pipeline_hash does not change when it changes. Make it an Operator or an "
+        "Equinox module to fingerprint it.",
+        UnhashableStateWarning,
+        # point at the caller of pipeline_hash, however deep the walk went
+        skip_file_prefixes=(os.path.dirname(os.path.dirname(__file__)),),
+    )
+
+
+def _check(node: Operator, printed: Any) -> None:
+    """Raise unless ``printed`` maps strings to strings."""
+    if not isinstance(printed, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in printed.items()
+    ):
+        raise TypeError(
+            f"{type(node).__name__}.fingerprint() must return a dict of str to "
+            f"str digests, got {printed!r}. Digest arrays with array_digest and "
+            "models with model_digest."
+        )
+
+
+def _is_prng_key(x: Any) -> bool:
+    """True for a JAX typed PRNG key array (only if JAX is already imported)."""
+    if "jax" not in sys.modules or not hasattr(x, "dtype"):
+        return False
+    import jax
+
+    try:
+        return bool(jax.dtypes.issubdtype(x.dtype, jax.dtypes.prng_key))
+    except TypeError:
+        return False
+
+
+def _is_equinox_module(model: Any) -> bool:
+    """True for an Equinox module (only if Equinox is already imported)."""
+    if "equinox" not in sys.modules:
+        return False
+    import equinox as eqx
+
+    return isinstance(model, eqx.Module)
+
+
+def _equinox_digest(model: Any) -> str:
+    """``sha256(class path ‖ str(treedef) ‖ leaf bytes)`` of an Equinox module."""
+    import jax
+
+    leaves, treedef = jax.tree_util.tree_flatten(model)
+    cls = type(model)
+    chunks: list[str | bytes] = [
+        f"{cls.__module__}.{cls.__qualname__}",
+        b"\x00",
+        _ADDRESS.sub("", str(treedef)),
+    ]
+    for leaf in leaves:
+        chunks += [b"\x00", _leaf_digest(leaf)]
+    return sha256_hex(*chunks)
+
+
+def _leaf_digest(leaf: Any) -> str:
+    """The digest of one leaf of an Equinox module."""
+    if hasattr(leaf, "dtype") and hasattr(leaf, "shape"):
+        return array_digest(leaf)
+    if callable(leaf):
+        module = getattr(leaf, "__module__", None) or ""
+        name = getattr(leaf, "__qualname__", None) or callable_name(leaf)
+        return _ADDRESS.sub("", f"callable:{module}.{name}")
+    return _ADDRESS.sub("", f"{type(leaf).__name__}:{stable_json(leaf)}")

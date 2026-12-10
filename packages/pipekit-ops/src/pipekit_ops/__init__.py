@@ -11,8 +11,9 @@ and `pipekit_ops.testing` from all of them.
   `compose`; and the helpers for libraries that write operators (`nested_config`,
   `require_operator`, `resolve_loaded`, `record_under`, `record_moves`).
 - `pipekit_ops.saving`: `dumps`, `loads`, `loads_sandboxed`, `pipeline_hash`
-  with `stable_json` and `sha256_hex`, and the stores that `Cache` keeps its
-  entries in.
+  with `stable_json` and `sha256_hex`, the fingerprint digests `array_digest`
+  and `model_digest` with `UnhashableStateWarning`, and the stores that `Cache`
+  keeps its entries in.
 - `pipekit_ops.operators`: the ready-made operators. Blocks, dict and iterable
   plumbing, `Fanout`, control flow, flow limits, schedules, `Cache` and quality
   control.
@@ -20,7 +21,8 @@ and `pipekit_ops.testing` from all of them.
   `AsyncMap`, `BatchedMap`), `Prefetch` and `Fold`.
 - `pipekit_ops.observe`: the observers (`Tap`, `Snapshot`, `Profile`, …) and
   `jit_report`.
-- `pipekit_ops.testing`: `assert_round_trip` and `public_operators`, for the
+- `pipekit_ops.testing`: `assert_round_trip`, `assert_hash_sees` and
+  `public_operators`, for the
   test suites of other libraries.
 
 This package re-exports the names of the first six areas, so
@@ -165,11 +167,14 @@ from pipekit_ops.saving import (
     DirectoryStore,
     MemoryStore,
     Store,
+    UnhashableStateWarning,
     allowed,
+    array_digest,
     dumps,
     from_state_sandboxed,
     loads,
     loads_sandboxed,
+    model_digest,
     pipeline_hash,
     register,
     store_scope,
@@ -266,6 +271,7 @@ __all__ = [
     "ThreadMap",
     "Timeout",
     "Try",
+    "UnhashableStateWarning",
     "Unique",
     "Until",
     "UpdateIn",
@@ -273,6 +279,7 @@ __all__ = [
     "When",
     "Zip",
     "allowed",
+    "array_digest",
     "backend_name",
     "backend_of",
     "check_pickleable",
@@ -293,6 +300,7 @@ __all__ = [
     "juxt",
     "loads",
     "loads_sandboxed",
+    "model_digest",
     "on_import",
     "opened",
     "pipe",
