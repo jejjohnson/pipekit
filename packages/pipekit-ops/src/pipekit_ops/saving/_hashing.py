@@ -99,8 +99,8 @@ def pipeline_hash(op: Operator, weights: bytes | None = None) -> str:
     the pipeline has a fingerprint, and
     ``sha256(stable_json(op.state) ‖ 0x00 ‖ stable_json(prints) ‖ 0x00 ‖
     weights)`` when some do, where ``prints`` is `fingerprints` of ``op``:
-    each operator's path (``"/"``, ``"/0"``, ``"/0/1"``, …, along
-    `Operator.children`) mapped to its non-empty `Operator.fingerprint`.
+    each operator's place in ``op.state`` mapped to its non-empty
+    `Operator.fingerprint`.
     ``op.state`` records every nested operator and, for a `Graph`, every
     node and its wiring; the fingerprints add what configs leave out
     (arrays, models, PRNG keys). Two pipelines get the same hash exactly
@@ -134,10 +134,10 @@ def pipeline_hash(op: Operator, weights: bytes | None = None) -> str:
         False
     """
     # _fingerprint imports this module's primitives, so import it here.
-    from pipekit_ops.saving._fingerprint import fingerprints
+    from pipekit_ops.saving._fingerprint import state_and_fingerprints
 
-    state = stable_json(op.state)
-    prints = fingerprints(op)
+    record, prints = state_and_fingerprints(op)
+    state = stable_json(record)
     if not prints:
         # the framing every hash stored before fingerprints existed used
         return sha256_hex(state, b"\x00", weights or b"")

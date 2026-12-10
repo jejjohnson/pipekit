@@ -25,9 +25,10 @@ import re
 import sys
 import types
 import warnings
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
-from pipekit_ops.core._operator import callable_name
+from pipekit_ops.core._operator import STATE_RECORDS, callable_name
 from pipekit_ops.saving._hashing import sha256_hex, stable_json
 
 
@@ -121,15 +122,16 @@ def model_digest(model: Any) -> str:
 
     - An `Operator`: its `pipeline_hash`.
     - An Equinox module: ``sha256(class path ‖ str(treedef) ‖ leaf bytes)``.
-      The tree structure carries the static fields (sizes, activation
-      functions marked static), which ``eqx.tree_serialise_leaves`` does
-      not write, and each leaf is digested: an array by `array_digest`, a
-      callable by its module and qualified name, anything else by its
-      JSON. Memory addresses in the tree structure are removed so the
-      digest is the same in every process. A module with a callable leaf
-      that its name does not identify (a closure, a function defined
-      inside another function, a method bound to an object) gives
-      ``"unhashable:<class>.<name>"`` instead.
+      The tree structure carries the static fields (sizes, flags), which
+      ``eqx.tree_serialise_leaves`` does not write; each leaf is digested
+      (an array by `array_digest`, anything else that is not callable by
+      its JSON), and each callable, a leaf or a static field, by its module
+      and qualified name. Memory addresses in the tree structure are
+      removed so the digest is the same in every process. A module holding
+      a callable that its name does not identify gives
+      ``"unhashable:<class>.<name>"`` instead: a closure, a function
+      defined inside another function, a method bound to an object, or an
+      object with a ``__call__`` method.
     - Anything else (a bare Python callable): ``"unhashable:<name>"``,
       which makes `pipeline_hash` warn `UnhashableStateWarning`.
 
@@ -154,9 +156,6 @@ def model_digest(model: Any) -> str:
     if isinstance(model, Operator):
         return pipeline_hash(model)
     if _is_equinox_module(model):
-        hidden = _hidden_callable(model)
-        if hidden is not None:
-            return f"{UNHASHABLE}{type(model).__name__}.{hidden}"
         return _equinox_digest(model)
     return UNHASHABLE + callable_name(model)
 
@@ -164,11 +163,14 @@ def model_digest(model: Any) -> str:
 def fingerprints(op: Operator) -> dict[str, dict[str, str]]:
     """The non-empty fingerprints of ``op`` and every operator nested in it.
 
-    The walk follows `Operator.children`, depth first. Each fingerprint is
-    keyed by its operator's path: ``"/"`` for ``op``, ``"/0"`` for its
-    first child, ``"/0/1"`` for that child's second, so the keys are the
-    same for two pipelines built the same way. An operator found again
-    below itself is not walked twice. A fingerprint value
+    Each fingerprint is keyed by where its operator's record sits in
+    ``op.state``, as the JSON list of keys and indices that leads to it:
+    ``"[]"`` for ``op``, ``'["config", "branches", "a"]'`` for the branch
+    ``"a"`` of a `Fanout`. The key therefore follows the saved state, not
+    the order the operators were built in. An operator reached through
+    `Operator.children` whose record is not in the state (a config that
+    writes it some other way) is keyed by its parent's path and its
+    position among the children. A fingerprint value
     ``"unhashable:<name>"`` warns `UnhashableStateWarning`, once per
     operator class.
 
@@ -180,21 +182,56 @@ def fingerprints(op: Operator) -> dict[str, dict[str, str]]:
 
     Raises:
         TypeError: A fingerprint is not a mapping of strings to strings.
+
+    Example:
+        >>> from pipekit_ops import Identity, Sequential
+        >>> fingerprints(Sequential([Identity()]))
+        {}
     """
+    return state_and_fingerprints(op)[1]
+
+
+def state_and_fingerprints(
+    op: Operator,
+) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    """``op.state`` and `fingerprints` of ``op``, from one pass over the state."""
+    records: list[tuple[dict[str, Any], Operator]] = []
+    token = STATE_RECORDS.set(records)
+    try:
+        state = op.state
+    finally:
+        STATE_RECORDS.reset(token)
+    # `records` keeps every dict alive, so no id is reused while it is read
+    behind = {id(record): node for record, node in records}
+    located: dict[int, list[Any]] = {id(op): []}
+
+    def locate(value: Any, path: list[Any]) -> None:
+        if isinstance(value, dict):
+            node = behind.get(id(value))
+            if node is not None:
+                located.setdefault(id(node), path)
+            for key in sorted(value, key=str):
+                locate(value[key], [*path, key])
+        elif isinstance(value, (list, tuple)):
+            for i, item in enumerate(value):
+                locate(item, [*path, i])
+
+    locate(state, [])
     found: dict[str, dict[str, str]] = {}
 
-    def walk(node: Operator, path: str, above: tuple[int, ...]) -> None:
+    def walk(node: Operator, path: list[Any], above: tuple[int, ...]) -> None:
         printed = node.fingerprint()
         _check(node, printed)
         if printed:
-            found[path] = dict(printed)
+            found.setdefault(stable_json(path), dict(printed))
             _warn_unhashable(node, printed)
         for i, child in enumerate(node.children()):
             if id(child) not in above:
-                walk(child, f"{path.rstrip('/')}/{i}", (*above, id(child)))
+                where = located.get(id(child), [*path, "children", i])
+                walk(child, where, (*above, id(child)))
 
-    walk(op, "/", (id(op),))
-    return found
+    walk(op, [], (id(op),))
+    return state, found
 
 
 def _warn_unhashable(node: Operator, printed: dict[str, str]) -> None:
@@ -251,7 +288,7 @@ def _is_equinox_module(model: Any) -> bool:
 
 
 def _equinox_digest(model: Any) -> str:
-    """``sha256(class path ‖ str(treedef) ‖ leaf bytes)`` of an Equinox module."""
+    """``sha256(class path ‖ str(treedef) ‖ leaf bytes)``, or ``"unhashable:…"``."""
     import jax
 
     leaves, treedef = jax.tree_util.tree_flatten(model)
@@ -262,40 +299,63 @@ def _equinox_digest(model: Any) -> str:
         _ADDRESS.sub("", str(treedef)),
     ]
     for leaf in leaves:
-        chunks += [b"\x00", _leaf_digest(leaf)]
+        if hasattr(leaf, "dtype") and hasattr(leaf, "shape"):
+            digest = array_digest(leaf)
+        elif callable(leaf):
+            digest = _callable_identity(leaf)
+            if digest is None:
+                return f"{UNHASHABLE}{cls.__name__}.{callable_name(leaf)}"
+        else:
+            digest = _ADDRESS.sub("", f"{type(leaf).__name__}:{stable_json(leaf)}")
+        chunks += [b"\x00", digest]
+    # a static callable is in the tree structure only as its repr, which
+    # loses its identity once the address is removed
+    for fn in _static_callables(model):
+        digest = _callable_identity(fn)
+        if digest is None:
+            return f"{UNHASHABLE}{cls.__name__}.{callable_name(fn)}"
+        chunks += [b"\x00", digest]
     return sha256_hex(*chunks)
 
 
-def _hidden_callable(model: Any) -> str | None:
-    """The name of a callable leaf of ``model`` that its name does not identify.
+def _callable_identity(fn: Any) -> str | None:
+    """``"callable:<module>.<qualname>"``, or None if that does not identify ``fn``.
 
-    A closure, a function defined inside another function, or a method
-    bound to an object: two of them can share a name and compute different
-    things. A module-level function (a lambda included, as Equinox's MLP
-    holds) is named by its module.
+    A closure, a function defined inside another function, a method bound
+    to an object, or an object with ``__call__`` (which has no qualified
+    name of its own) can share a name with another that computes something
+    else. A module-level function, a lambda included (Equinox's MLP holds
+    one), is identified by its module.
     """
-    import jax
-
-    for leaf in jax.tree_util.tree_leaves(model):
-        if not callable(leaf) or hasattr(leaf, "dtype"):
-            continue
-        name = getattr(leaf, "__qualname__", "") or ""
-        bound = getattr(leaf, "__self__", None)
-        if (
-            getattr(leaf, "__closure__", None)
-            or "<locals>" in name
-            or not isinstance(bound, (types.ModuleType, type, type(None)))
-        ):
-            return callable_name(leaf)
-    return None
+    name = getattr(fn, "__qualname__", None)
+    bound = getattr(fn, "__self__", None)
+    if (
+        not isinstance(name, str)
+        or "<locals>" in name
+        or getattr(fn, "__closure__", None)
+        or not isinstance(bound, (types.ModuleType, type, type(None)))
+    ):
+        return None
+    return f"callable:{getattr(fn, '__module__', None) or ''}.{name}"
 
 
-def _leaf_digest(leaf: Any) -> str:
-    """The digest of one leaf of an Equinox module."""
-    if hasattr(leaf, "dtype") and hasattr(leaf, "shape"):
-        return array_digest(leaf)
-    if callable(leaf):
-        module = getattr(leaf, "__module__", None) or ""
-        name = getattr(leaf, "__qualname__", None) or callable_name(leaf)
-        return _ADDRESS.sub("", f"callable:{module}.{name}")
-    return _ADDRESS.sub("", f"{type(leaf).__name__}:{stable_json(leaf)}")
+def _static_callables(obj: Any) -> Iterator[Any]:
+    """The callables held in static fields of the Equinox modules in ``obj``."""
+    import dataclasses
+
+    import equinox as eqx
+
+    if isinstance(obj, eqx.Module):
+        for field in dataclasses.fields(obj):
+            value = getattr(obj, field.name, None)
+            if field.metadata.get("static", False):
+                if callable(value) and not isinstance(value, type):
+                    yield value
+            else:
+                yield from _static_callables(value)
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            yield from _static_callables(item)
+    elif isinstance(obj, dict):
+        for key in sorted(obj, key=str):
+            yield from _static_callables(obj[key])
