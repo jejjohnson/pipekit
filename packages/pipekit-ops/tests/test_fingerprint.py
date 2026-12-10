@@ -431,6 +431,11 @@ def test_model_digest_sees_static_callables():
     assert model_digest(relu) == model_digest(Act(weight, jax.nn.relu))
     assert model_digest(relu) != model_digest(gelu)
     assert model_digest(Act(weight, make(2.0))) == "unhashable:Act.fn"
+    # callables in a static container are checked too
+    assert model_digest(Act(weight, (make(2.0),))) == "unhashable:Act.fn"
+    assert model_digest(Act(weight, {"f": jax.nn.relu})) != model_digest(
+        Act(weight, {"f": jax.nn.gelu})
+    )
 
 
 def test_model_digest_of_a_callable_is_unhashable():
