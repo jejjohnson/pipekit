@@ -1,6 +1,6 @@
 # pipekit-experiment quickstart
 
-The [README](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-experiment) stores a plume detector's pre-processing, promotes it by tag, pins it in an inference record and watches the registry refuse it once its weights were edited. This page goes through the rest of the package in the same notation: the address and the layout on disk, the calling convention, tags, operators that do not round-trip, the registry on an object store, trackers and run records, and the three bridges. Every block on it runs as written with the base install, except the two marked as needing the `hydra` or `metaflow` extra.
+The [README](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-experiment) stores a plume detector's pre-processing, promotes it by tag, pins it in an inference record and watches the registry refuse it once its weights were edited. This page goes through the rest of the package in the same notation: the address and the layout on disk, the calling convention, tags, operators that do not round-trip, the registry on an object store, trackers and run records, and the four bridges. Every block on it runs as written with the base install, except the two marked as needing the `hydra` or `metaflow` extra and the MLflow one, which needs a tracking server.
 
 (qs-exp-address)=
 ## The address of a model
@@ -227,7 +227,7 @@ This prints `True True`: the fsspec registry satisfies the same protocol and ser
 (qs-exp-trackers)=
 ## Trackers and run records
 
-`ExperimentTracker` is four calls: `start_run(name, config)` returns a `Run`, `log_metrics(run, metrics, step)` records scalars at a step, `log_artifact(run, path, name)` attaches a file, and `end_run(run, status)` closes the run. The protocol is runtime-checkable and structural, so a tracker for MLflow, W&B or a CSV file satisfies it without inheriting from this package. No concrete tracker ships yet; the one below keeps everything in memory, with `RunMetrics` for the per-step series ($T$ logged steps) and `RunArtifacts` for the attached files.
+`ExperimentTracker` is four calls: `start_run(name, config)` returns a `Run`, `log_metrics(run, metrics, step)` records scalars at a step, `log_artifact(run, path, name)` attaches a file, and `end_run(run, status)` closes the run. The protocol is runtime-checkable and structural, so a tracker for MLflow, W&B or a CSV file satisfies it without inheriting from this package. The MLflow one ships as a [bridge](#qs-exp-mlflow); the one below keeps everything in memory, with `RunMetrics` for the per-step series ($T$ logged steps) and `RunArtifacts` for the attached files.
 
 ```python
 import uuid
@@ -475,10 +475,36 @@ class WindFlow(FlowSpec):
     u = MetaflowStepAdapter.as_step(wind, name="u", inputs=["scene"])
 ```
 
+(qs-exp-mlflow)=
+### MLflow
+
+`MLflowTracker(experiment=..., tracking_uri=...)` is an `ExperimentTracker` over MLflow's tracking client, and `writer(run)` gives a `MetricWriter` bound to one run. Every run gets two tags that link it to the rest of the stack: `pipekit.pipeline_hash`, from `config["pipeline_hash"]` at `start_run` or from `run.pipeline_hash` at `end_run` (so the hash of a model known only after training is recorded too), and `pipekit.provenance`, the JSON of `provenance()`. `run.run_id` is the MLflow run id, which an operational record can keep. Nested config dicts become dotted params, a value over MLflow's 6,000-character limit goes to the `config.json` artifact and is listed in the `pipekit.truncated_params` tag, metrics go in batches of at most 1,000, and a metric that is not finite is logged as NaN rather than dropped. `end_run` maps `"ok"`, `"succeeded"` and `"completed"` to MLflow's `FINISHED`, `"failed"` to `FAILED` and anything else to `KILLED`. It needs the `mlflow` extra, which installs the `mlflow-skinny` client; a local `sqlite:///` store also needs `sqlalchemy` and `alembic` (and keeps artifacts under `./mlruns` unless the experiment names another place), and MLflow 3 refuses a plain directory store.
+
+```python
+from pipekit_experiment.bridges.mlflow import MLflowTracker
+from pipekit_ops import Pick, pipeline_hash
+
+
+# Shapes: T = 3 logged steps; h is a 64-character hex digest
+
+# today (pipekit-experiment)
+tracker = MLflowTracker(experiment="plumenet", tracking_uri="http://mlflow:5000")
+# today (pipekit-ops)
+h = pipeline_hash(Pick(["xch4", "u10", "v10"]))
+run = tracker.start_run("plumenet-v7", {"pipeline_hash": h, "lr": 3e-4})
+for step, loss in enumerate([0.9, 0.5, 0.3]):
+    # today (pipekit-experiment)
+    tracker.log_metrics(run, {"loss": loss}, step)
+tracker.end_run(run, "ok")
+print(run.status, len(run.run_id) > 0)
+```
+
+This needs a tracking server at the URI, so unlike the other blocks it does not run as written; with one, it prints `completed True`.
+
 (qs-exp-not-built)=
 ## Not built yet
 
-- **MLflow and W&B adapters.** The `mlflow` and `wandb` extras pin those libraries, but no `ExperimentTracker` for either ships, and no concrete tracker of any kind ships yet. `pipekit_train.LogToExperiment` forwards to any object that satisfies the protocol, such as the one [above](#qs-exp-trackers).
+- **A W&B adapter.** The `wandb` extra pins the library, but no `ExperimentTracker` for it ships. `pipekit_train.LogToExperiment` forwards to any object that satisfies the protocol, such as the one [above](#qs-exp-trackers).
 - **Per-cell benchmark runs.** pipekit-evaluate's benchmark ladder does not write a `Run` per cell yet.
 
 ## Where to go next

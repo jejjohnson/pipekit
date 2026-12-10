@@ -80,7 +80,7 @@ hierarchies satisfy these structurally.
 
 | Protocol | Contract | Satisfied by |
 |----------|----------|--------------|
-| `ExperimentTracker` | `start_run`, `log_metrics`, `log_artifact`, `end_run` | your own adapters and ad-hoc writers; none ships yet (the `[mlflow]` and `[wandb]` extras only pin those libraries) |
+| `ExperimentTracker` | `start_run`, `log_metrics`, `log_artifact`, `end_run` | `pipekit_experiment.bridges.mlflow.MLflowTracker` (the `[mlflow]` extra), your own adapters and ad-hoc writers (the `[wandb]` extra only pins W&B) |
 | `MetricWriter` | `write(step, metrics)`, `close()` | `pipekit_experiment.JSONLWriter` (re-exported by pipekit-train) and `FanoutWriter`, your own writers; `TrainingLoop` and sesmax-experiment's run record write to it |
 | `ModelRegistry` | `store`, `load`, `load_weights`, `list`, `tag` | `LocalModelRegistry`, `S3ModelRegistry` |
 

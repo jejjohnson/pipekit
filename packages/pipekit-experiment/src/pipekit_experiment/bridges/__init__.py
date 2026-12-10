@@ -7,6 +7,7 @@ the package's ``pyproject.toml``):
 - ``pipekit-experiment[dvc]``      → `dvc.DVCDatasetVersioning`
 - ``pipekit-experiment[hydra]``    → `hydra.HydraConfigLoader`
 - ``pipekit-experiment[metaflow]`` → `metaflow.MetaflowStepAdapter`
+- ``pipekit-experiment[mlflow]``   → `mlflow.MLflowTracker`
 
 Importing a bridge without its underlying tool raises a
 clean `ImportError` at first use, not at import time — so users can
