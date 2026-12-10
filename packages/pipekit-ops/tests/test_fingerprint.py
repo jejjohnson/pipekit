@@ -255,6 +255,17 @@ def test_array_digest_ignores_memory_layout_and_byte_order():
     assert array_digest(base.T) == array_digest(np.ascontiguousarray(base.T))
 
 
+def test_array_digest_tells_a_scalar_from_a_one_element_vector():
+    assert array_digest(np.array(1.0)) != array_digest(np.array([1.0]))
+
+
+def test_array_digest_sees_the_fields_of_a_structured_dtype():
+    a = np.zeros(2, dtype=[("a", "<i4")])
+    b = np.zeros(2, dtype=[("b", "<f4")])
+    assert array_digest(a) != array_digest(b)
+    assert array_digest(a) == array_digest(np.zeros(2, dtype=[("a", "<i4")]))
+
+
 def test_array_digest_refuses_object_arrays():
     with pytest.raises(TypeError, match="Python objects"):
         array_digest(np.array([object()], dtype=object))
@@ -303,6 +314,27 @@ def test_model_digest_sees_static_fields():
     assert model_digest(Scaled(weight, 1.0)) != model_digest(Scaled(weight, 2.0))
 
 
+def test_model_digest_of_an_equinox_module_with_a_closure_is_unhashable():
+    eqx = pytest.importorskip("equinox")
+    jnp = pytest.importorskip("jax.numpy")
+
+    class Scaled(eqx.Module):
+        weight: Any
+        fn: Any
+
+    def make(scale):
+        def fn(x):
+            return scale * x
+
+        return fn
+
+    model = Scaled(jnp.ones(3), make(2.0))
+    assert model_digest(model) == "unhashable:Scaled.fn"
+    assert (
+        model_digest(Scaled(jnp.ones(3), lambda x: x)) == "unhashable:Scaled.<lambda>"
+    )
+
+
 def test_model_digest_of_a_callable_is_unhashable():
     def obs_model(x):
         return x
@@ -326,8 +358,10 @@ def test_unhashable_state_warning_can_be_an_error():
     _WARNED.discard(_Callable)
     with warnings.catch_warnings():
         warnings.simplefilter("error", UnhashableStateWarning)
-        with pytest.raises(UnhashableStateWarning):
-            pipeline_hash(_Callable())
+        # every call raises, not only the first
+        for _ in range(2):
+            with pytest.raises(UnhashableStateWarning):
+                pipeline_hash(_Callable())
 
 
 def test_a_fingerprint_must_map_strings_to_strings():
