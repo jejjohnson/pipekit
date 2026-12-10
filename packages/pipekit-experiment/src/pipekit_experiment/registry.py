@@ -9,6 +9,9 @@ are *tags* that resolve to hashes.
 - `S3ModelRegistry` — fsspec-backed (works for s3, gcs, az, file …).
   Behind the ``[s3]`` extra; raises a clean ``ImportError`` if
   ``fsspec`` isn't installed.
+- `FileTagStore` — the default `TagStore` of both: the ``_tags/<name>``
+  files below. Pass another store as ``tags=`` to keep tag names where
+  promotion is decided (a database); the bytes stay in the registry.
 
 Layout under ``root/`` (or ``s3://bucket/prefix/``):
 
@@ -16,7 +19,7 @@ Layout under ``root/`` (or ``s3://bucket/prefix/``):
     <hash>/weights.bin     # optional raw weight bytes
     <hash>/metadata.json   # tags, training run id, …
     <hash>/fingerprints.json  # only for operators with a fingerprint
-    _tags/<name>           # one-line file holding the target hash
+    _tags/<name>           # one-line file holding the target hash (FileTagStore)
 
 The ``weights.bin`` blob is opaque to the registry — domain
 operators round-trip their own weights via a separate channel
@@ -48,6 +51,8 @@ from typing import Any
 
 from pipekit_ops import Operator, upgrade_state
 from pipekit_ops.saving import pipeline_hash, sha256_hex, stable_json
+
+from pipekit_experiment.protocols import TagStore
 
 
 try:
@@ -99,9 +104,12 @@ class _ModelRegistryBase:
 
     Subclasses provide the storage primitives (``_exists``,
     ``_read_text`` / ``_write_text``, ``_read_bytes`` / ``_write_bytes``,
-    ``_children``, ``_where``); everything user-facing lives here so the
-    local and fsspec backends cannot drift apart.
+    ``_children``, ``_files``, ``_where``) and set ``_tags``, the
+    `TagStore`; everything user-facing lives here so the local and fsspec
+    backends cannot drift apart.
     """
+
+    _tags: TagStore
 
     # -- storage primitives (implemented by subclasses) -------------------
 
@@ -123,6 +131,10 @@ class _ModelRegistryBase:
     def _children(self) -> builtins.list[str]:
         # `builtins.list`: the public `list` method below shadows the builtin
         # inside this class body.
+        raise NotImplementedError
+
+    def _files(self, *parts: str) -> builtins.list[str]:
+        """The names of the files directly under ``parts``, sorted."""
         raise NotImplementedError
 
     def _where(self) -> str:
@@ -286,8 +298,16 @@ class _ModelRegistryBase:
             hashes.append(name)
         return sorted(hashes)
 
+    @property
+    def tag_store(self) -> TagStore:
+        """The `TagStore` that holds this registry's tag names."""
+        return self._tags
+
     def tag(self, hash: str, name: str, *, force: bool = False) -> None:
-        """Bind tag ``name`` to ``hash``.
+        """Bind tag ``name`` to ``hash`` in the registry's `TagStore`.
+
+        The registry checks ``hash`` and ``name`` and that it holds
+        ``hash`` before the store is called.
 
         Args:
             hash: An existing content hash.
@@ -303,23 +323,17 @@ class _ModelRegistryBase:
         _check_component(name, "tag name")
         if not self._exists(hash, "operator.json"):
             raise KeyError(f"Cannot tag unknown hash {hash!r}.")
-        if self._exists("_tags", name) and not force:
-            raise FileExistsError(
-                f"Tag {name!r} already exists. Pass force=True to overwrite."
-            )
-        self._write_text(hash, "_tags", name)
+        self._tags.set(name, hash, force=force)
 
     def resolve_tag(self, name: str) -> str:
-        """Return the hash bound to ``name``.
+        """Return the hash bound to ``name`` in the registry's `TagStore`.
 
         Raises:
             ValueError: If ``name`` is not a safe path segment.
             KeyError: If the tag does not exist.
         """
         _check_component(name, "tag name")
-        if not self._exists("_tags", name):
-            raise KeyError(f"Unknown tag {name!r}.")
-        return self._read_text("_tags", name).strip()
+        return self._tags.get(name)
 
     def _resolve(self, ref: str) -> str:
         """Treat ``ref`` as a hash if its ``operator.json`` exists,
@@ -331,6 +345,50 @@ class _ModelRegistryBase:
         return self.resolve_tag(ref)
 
 
+class FileTagStore:
+    """The default `TagStore`: one ``_tags/<name>`` file per tag, holding a hash.
+
+    It writes through its registry's own storage, so the tags sit beside
+    the models (in the same directory or bucket) and every registry stored
+    before tag stores existed reads the same.
+
+    Args:
+        registry: The `LocalModelRegistry` or `S3ModelRegistry` whose
+            storage holds the ``_tags/`` files.
+    """
+
+    def __init__(self, registry: _ModelRegistryBase) -> None:
+        self._registry = registry
+
+    def set(self, name: str, hash: str, *, force: bool = False) -> None:
+        """Write ``hash`` to ``_tags/<name>``.
+
+        Raises:
+            FileExistsError: If ``name`` exists and ``force`` is false.
+        """
+        if self._registry._exists("_tags", name) and not force:
+            raise FileExistsError(
+                f"Tag {name!r} already exists. Pass force=True to overwrite."
+            )
+        self._registry._write_text(hash, "_tags", name)
+
+    def get(self, name: str) -> str:
+        """Read the hash in ``_tags/<name>``.
+
+        Raises:
+            KeyError: If the tag does not exist.
+        """
+        if not self._registry._exists("_tags", name):
+            raise KeyError(f"Unknown tag {name!r}.")
+        return self._registry._read_text("_tags", name).strip()
+
+    def names(self) -> builtins.list[str]:
+        """The names of the files under ``_tags/``, sorted."""
+        if not self._registry._exists("_tags"):
+            return []
+        return self._registry._files("_tags")
+
+
 class LocalModelRegistry(_ModelRegistryBase):
     """Local-filesystem model registry.
 
@@ -340,6 +398,8 @@ class LocalModelRegistry(_ModelRegistryBase):
     Args:
         root: Directory under which models are stored. Created on
             construction if it doesn't exist.
+        tags: Where tag names live. Defaults to a `FileTagStore`, the
+            ``_tags/`` directory under ``root``.
 
     Storage layout (under ``root``):
 
@@ -349,10 +409,14 @@ class LocalModelRegistry(_ModelRegistryBase):
         ``_tags/<name>``         — file containing the target hash
     """
 
-    def __init__(self, root: str | os.PathLike[str]) -> None:
+    def __init__(
+        self, root: str | os.PathLike[str], *, tags: TagStore | None = None
+    ) -> None:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
-        (self.root / "_tags").mkdir(exist_ok=True)
+        if tags is None:
+            (self.root / "_tags").mkdir(exist_ok=True)
+        self._tags = tags if tags is not None else FileTagStore(self)
 
     def _exists(self, *parts: str) -> bool:
         return self.root.joinpath(*parts).exists()
@@ -379,6 +443,14 @@ class LocalModelRegistry(_ModelRegistryBase):
     def _children(self) -> list[str]:
         return sorted(p.name for p in self.root.iterdir() if p.is_dir())
 
+    def _files(self, *parts: str) -> list[str]:
+        # an interrupted `_atomic_write` can leave a ``.tmp`` file behind
+        return sorted(
+            p.name
+            for p in self.root.joinpath(*parts).iterdir()
+            if p.is_file() and not p.name.endswith(".tmp")
+        )
+
     def _where(self) -> str:
         return str(self.root)
 
@@ -398,6 +470,8 @@ class S3ModelRegistry(_ModelRegistryBase):
         uri: Root URI (e.g. ``"s3://bucket/models/"``).
         storage_options: Passed straight to ``fsspec.open``. Use this
             for credentials / endpoints.
+        tags: Where tag names live. Defaults to a `FileTagStore`, the
+            ``_tags/`` prefix under ``uri``.
 
     Raises:
         ImportError: If ``fsspec`` is not installed.
@@ -407,6 +481,8 @@ class S3ModelRegistry(_ModelRegistryBase):
         self,
         uri: str,
         storage_options: dict[str, Any] | None = None,
+        *,
+        tags: TagStore | None = None,
     ) -> None:
         try:
             import fsspec  # noqa: F401
@@ -417,6 +493,7 @@ class S3ModelRegistry(_ModelRegistryBase):
             ) from e
         self.uri = uri.rstrip("/") + "/"
         self.storage_options = dict(storage_options) if storage_options else {}
+        self._tags = tags if tags is not None else FileTagStore(self)
 
     def _fs(self):
         import fsspec
@@ -451,6 +528,15 @@ class S3ModelRegistry(_ModelRegistryBase):
         # to detail=True and return dicts instead of path strings.
         entries = self._fs().ls(self.uri.rstrip("/"), detail=False)
         return sorted(entry.rstrip("/").split("/")[-1] for entry in entries)
+
+    def _files(self, *parts: str) -> list[str]:
+        fs = self._fs()
+        entries = fs.ls(self._path(*parts), detail=True)
+        return sorted(
+            entry["name"].rstrip("/").split("/")[-1]
+            for entry in entries
+            if entry["type"] == "file"
+        )
 
     def _where(self) -> str:
         return self.uri
