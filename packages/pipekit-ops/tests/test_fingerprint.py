@@ -27,6 +27,7 @@ from pipekit_ops import (
     model_digest,
     pipeline_hash,
 )
+from pipekit_ops.core import nested_config
 from pipekit_ops.saving import sha256_hex, stable_json
 from pipekit_ops.saving._fingerprint import _WARNED
 from pipekit_ops.testing import assert_hash_sees, public_operators
@@ -207,6 +208,20 @@ def test_a_shared_operator_hashes_like_two_equal_ones():
     shared = _Vetting(key=np.zeros(2))
     two = Fanout({"a": _Vetting(key=np.zeros(2)), "b": _Vetting(key=np.zeros(2))})
     assert pipeline_hash(Fanout({"a": shared, "b": shared})) == pipeline_hash(two)
+
+
+def test_a_child_in_the_state_but_not_in_children_is_seen():
+    class Private(Operator):
+        def __init__(self, inner):
+            self._inner = inner
+
+        def get_config(self):
+            return {"inner": nested_config(self._inner)}
+
+    a = Private(_Vetting(key=np.zeros(2)))
+    b = Private(_Vetting(key=np.ones(2)))
+    assert a.children() == ()
+    assert pipeline_hash(a) != pipeline_hash(b)
 
 
 def test_a_child_outside_the_state_is_keyed_by_position():
