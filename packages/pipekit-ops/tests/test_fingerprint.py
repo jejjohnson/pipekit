@@ -15,6 +15,7 @@ import pipekit_ops
 import pytest
 from pipekit_ops import (
     Const,
+    Fanout,
     Graph,
     Identity,
     Input,
@@ -88,6 +89,9 @@ class _Gain:
         self.gain = gain
 
     def apply(self, x):
+        return self.gain * x
+
+    def __call__(self, x):
         return self.gain * x
 
 
@@ -181,8 +185,30 @@ def test_equal_nested_state_hashes_equal():
 def test_fingerprints_lists_each_operator_by_path():
     vetting = _Vetting()
     pipe = Sequential([Identity(), Sequential([Identity(), vetting])])
-    assert fingerprints(pipe) == {"/1/1": vetting.fingerprint()}
+    path = '["config", "operators", 1, "config", "operators", 1]'
+    assert fingerprints(pipe) == {path: vetting.fingerprint()}
     assert fingerprints(Sequential([Identity()])) == {}
+
+
+def test_fingerprints_follow_the_saved_state_not_the_build_order():
+    # Fanout writes its branches with sorted keys; so must the fingerprints
+    swapped = Fanout({"b": _Vetting(window=3), "a": _Vetting(key=np.zeros(2))})
+    plain = Fanout({"a": _Vetting(key=np.zeros(2)), "b": _Vetting(window=3)})
+    other = Fanout({"b": _Vetting(key=np.zeros(2)), "a": _Vetting(window=3)})
+    assert pipeline_hash(swapped) == pipeline_hash(plain)
+    assert pipeline_hash(swapped) != pipeline_hash(other)
+
+
+def test_a_child_outside_the_state_is_keyed_by_position():
+    class Holder(Operator):
+        def __init__(self, inner):
+            self.inner = inner
+
+        def get_config(self):
+            return {}
+
+    vetting = _Vetting()
+    assert fingerprints(Holder(vetting)) == {'["children", 0]': vetting.fingerprint()}
 
 
 def test_fingerprints_are_keyed_by_path():
@@ -344,12 +370,38 @@ def test_model_digest_of_an_equinox_module_with_a_closure_is_unhashable():
     assert model_digest(Scaled(jnp.ones(3), _Gain(2.0).apply)).startswith(
         "unhashable:Scaled."
     )
+    # an object with __call__ has no name of its own
+    assert model_digest(Scaled(jnp.ones(3), _Gain(2.0))).startswith(
+        "unhashable:Scaled."
+    )
     # a module-level function, a builtin and a class are named by their module
     assert not model_digest(Scaled(jnp.ones(3), jnp.tanh)).startswith("unhashable")
     assert not model_digest(Scaled(jnp.ones(3), abs)).startswith("unhashable")
     assert (
         model_digest(Scaled(jnp.ones(3), lambda x: x)) == "unhashable:Scaled.<lambda>"
     )
+
+
+def test_model_digest_sees_static_callables():
+    eqx = pytest.importorskip("equinox")
+    jax = pytest.importorskip("jax")
+    jnp = pytest.importorskip("jax.numpy")
+
+    class Act(eqx.Module):
+        weight: Any
+        fn: Any = eqx.field(static=True)
+
+    def make(scale):
+        def fn(x):
+            return scale * x
+
+        return fn
+
+    weight = jnp.ones(3)
+    relu, gelu = Act(weight, jax.nn.relu), Act(weight, jax.nn.gelu)
+    assert model_digest(relu) == model_digest(Act(weight, jax.nn.relu))
+    assert model_digest(relu) != model_digest(gelu)
+    assert model_digest(Act(weight, make(2.0))) == "unhashable:Act.fn"
 
 
 def test_model_digest_of_a_callable_is_unhashable():
