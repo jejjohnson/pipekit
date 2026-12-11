@@ -5,6 +5,6 @@
   "packages/pipekit-cycle": "0.3.2",
   "packages/pipekit-experiment": "0.2.4",
   "packages/pipekit-evaluate": "0.4.1",
-  "packages/pipekit-train": "0.5.0",
+  "packages/pipekit-train": "0.5.1",
   "packages/pipekit-jax": "0.4.2"
 }
