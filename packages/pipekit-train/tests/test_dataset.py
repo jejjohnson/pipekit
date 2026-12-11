@@ -1002,3 +1002,9 @@ def test_mixture_rejects_bad_input() -> None:
             _mix(weights=bad)
     with pytest.raises(ValueError):
         _mix(seed=-1)
+
+
+def test_mixture_normalises_huge_weights_without_overflow() -> None:
+    mix = _mix(weights=[1e308, 1e308])
+    assert mix.weights == (0.5, 0.5)
+    assert {mix.source_of(i)[0] for i in range(200)} == {0, 1}
