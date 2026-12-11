@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.5.0...pipekit-train-v0.5.1) (2026-12-11)
+
+
+### Features
+
+* **train:** add MixtureDataset, an indexable mixture with a content hash ([#438](https://github.com/jejjohnson/pipekit/issues/438)) ([fdfd9cd](https://github.com/jejjohnson/pipekit/commit/fdfd9cd4d826712b2c330f2f62ce28d4013861b6)), closes [#436](https://github.com/jejjohnson/pipekit/issues/436)
+* **train:** callbacks add entries to the TrainingArtifact's metadata ([#439](https://github.com/jejjohnson/pipekit/issues/439)) ([6b94f0e](https://github.com/jejjohnson/pipekit/commit/6b94f0e8c4fbdf1e7a4b1bb3f862754221096dcc)), closes [#437](https://github.com/jejjohnson/pipekit/issues/437)
+
 ## [0.5.0](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.4.0...pipekit-train-v0.5.0) (2026-12-06)
 
 
