@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.4](https://github.com/jejjohnson/pipekit/compare/pipekit-experiment-v0.2.3...pipekit-experiment-v0.2.4) (2026-12-11)
+
+
+### Features
+
+* **experiment:** a registry's tag names can live in a TagStore of the application's choosing ([#434](https://github.com/jejjohnson/pipekit/issues/434)) ([d8f0026](https://github.com/jejjohnson/pipekit/commit/d8f0026b82b99ded7c61574c3c2eefc90204df85)), closes [#431](https://github.com/jejjohnson/pipekit/issues/431)
+* **experiment:** add MLflowTracker, which logs runs to MLflow tagged with the pipeline hash ([#435](https://github.com/jejjohnson/pipekit/issues/435)) ([9b00d54](https://github.com/jejjohnson/pipekit/commit/9b00d5483af8adf6875cc5df24f3568017121105)), closes [#430](https://github.com/jejjohnson/pipekit/issues/430)
+* **ops:** pipeline_hash sees the arrays, models and keys an operator keeps out of its config ([#433](https://github.com/jejjohnson/pipekit/issues/433)) ([b5cb1fb](https://github.com/jejjohnson/pipekit/commit/b5cb1fbe4956930cccc725fc8b5e1ae653ffefaf)), closes [#432](https://github.com/jejjohnson/pipekit/issues/432)
+
 ## [0.2.3](https://github.com/jejjohnson/pipekit/compare/pipekit-experiment-v0.2.2...pipekit-experiment-v0.2.3) (2026-12-04)
 
 
