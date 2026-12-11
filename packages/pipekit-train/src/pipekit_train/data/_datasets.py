@@ -424,7 +424,7 @@ class MixtureDataset(TrainingDataset):
             raise ValueError(
                 f"MixtureDataset: got {w.size} weights for {len(parts)} parts."
             )
-        if not np.all(np.isfinite(w)) or np.any(w < 0) or not w.sum() > 0:
+        if not np.all(np.isfinite(w)) or np.any(w < 0) or not w.max() > 0:
             raise ValueError(
                 "MixtureDataset weights must be finite and non-negative with a "
                 f"positive sum; got {list(map(float, w))}."
@@ -439,6 +439,8 @@ class MixtureDataset(TrainingDataset):
                     f"MixtureDataset part {k} ({type(part).__name__}) is empty "
                     "but has a positive weight."
                 )
+        # Scale by the maximum first so a sum of huge finite weights cannot overflow.
+        w = w / w.max()
         self.parts = parts
         self.weights = tuple(float(x) for x in w / w.sum())
         self.n_samples = int(n_samples)
