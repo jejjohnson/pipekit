@@ -64,6 +64,10 @@ Protocol therefore exists as the type-checker contract describing
 the *full* hook surface; runtime conformance is duck-typed via
 `getattr`. See ADR D9 in [decisions.md](../decisions.md).
 
+### `artifact_metadata`
+
+A callback may define `artifact_metadata() -> Mapping[str, Any]`. The loop calls it once, after `on_train_end`, through `getattr`, so the Protocol stays not `runtime_checkable` and callbacks without it keep working. The entries must be JSON-serialisable (a NumPy array raises `TypeError` naming the callback) and land in `TrainingArtifact.metadata` under the callback's class name, or `Name#2`, `Name#3` for further callbacks of one class, so two callbacks never write the same key. A callback that returns nothing adds no key.
+
 ## Bundled callbacks
 
 All are `pipekit_ops.Operator`s so they round-trip through YAML.

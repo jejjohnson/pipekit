@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import subprocess
 import warnings
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from importlib import import_module
 from typing import Any, ClassVar, Literal
 
@@ -478,8 +478,47 @@ class TrainingLoop(StatefulOperator):
             model_registry_uri=model_registry_uri,
             backend_info=backend_info,
             deps_lock=_capture_deps_lock(),
-            metadata={},
+            metadata=self._callback_metadata(),
         )
+
+    def _callback_metadata(self) -> dict[str, Any]:
+        """What the callbacks add to the artifact, under each class name.
+
+        Each callback with an ``artifact_metadata()`` method contributes its
+        mapping under its class name, or ``Name#2``, ``Name#3`` for further
+        callbacks of the same class, in callback order. Callbacks without the
+        method, or that return nothing, add no key, so two callbacks can never
+        write the same key.
+
+        Raises:
+            TypeError: If a callback's result is not a mapping or is not
+                JSON-serialisable (a NumPy array, say), naming the callback.
+        """
+        metadata: dict[str, Any] = {}
+        seen: dict[str, int] = {}
+        for cb in self.callbacks:
+            method = getattr(cb, "artifact_metadata", None)
+            if not callable(method):
+                continue
+            name = type(cb).__name__
+            seen[name] = seen.get(name, 0) + 1
+            key = name if seen[name] == 1 else f"{name}#{seen[name]}"
+            entries = method()
+            if not isinstance(entries, Mapping):
+                raise TypeError(
+                    f"{key}.artifact_metadata() must return a mapping; "
+                    f"got {type(entries).__name__}."
+                )
+            try:
+                # Strict: unlike `stable_json`, no `repr` fallback for arrays.
+                encoded = json.loads(json.dumps(dict(entries), sort_keys=True))
+            except (TypeError, ValueError) as err:
+                raise TypeError(
+                    f"{key}.artifact_metadata() must be JSON-serialisable: {err}"
+                ) from err
+            if encoded:
+                metadata[key] = encoded
+        return metadata
 
     def _dataset_hash(self) -> str | None:
         """The content hash of the data the run read: training and validation.
