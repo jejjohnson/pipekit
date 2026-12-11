@@ -82,7 +82,7 @@ uv add 'pipekit-experiment[dvc,hydra,metaflow,s3]'
 
 The core surface (registry, protocols, artifacts) is importable even when no extras are installed.
 Each adapter raises a clean `ImportError` with the install hint on first use.
-The `[mlflow]` and `[wandb]` extras pin those libraries for your own `ExperimentTracker`; no adapter for them ships yet.
+The `[mlflow]` extra installs the mlflow-skinny client for `MLflowTracker`. The `[wandb]` extra pins W&B for your own `ExperimentTracker`; no adapter for it ships yet.
 
 ### `pipekit-evaluate`
 

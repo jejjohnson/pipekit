@@ -74,6 +74,14 @@ train-extras = [
     # pipeline given as an iterable of batches, as the docs show.
     "grain>=0.2",
 ]
+# The pipekit-experiment extras that have test modules behind them. Only the
+# test job installs these, as with train-extras. The MLflow tests log to a local
+# sqlite store, which needs sqlalchemy and alembic beside the skinny client.
+experiment-extras = [
+    "pipekit-experiment[mlflow]",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+]
 lint = [
     "ruff>=0.15.11",
 ]

@@ -5,7 +5,7 @@
   <img alt="pipekit-experiment" src="https://raw.githubusercontent.com/jejjohnson/pipekit/main/docs/assets/packages/pipekit-experiment/logo-light.svg" width="518">
 </picture>
 
-**A content-addressed model registry, run records and tracker protocols for pipekit pipelines, on pipekit-ops, with bridges to DVC, Hydra and Metaflow, storage on any fsspec filesystem (s3fs for S3), and extras that pin MLflow and W&B for a tracker of your own.**
+**A content-addressed model registry, run records and tracker protocols for pipekit pipelines, on pipekit-ops, with bridges to DVC, Hydra, Metaflow and MLflow, storage on any fsspec filesystem (s3fs for S3), and an extra that pins W&B for a tracker of your own.**
 
 [![Tests](https://github.com/jejjohnson/pipekit/actions/workflows/ci.yml/badge.svg)](https://github.com/jejjohnson/pipekit/actions/workflows/ci.yml)
 [![Lint](https://github.com/jejjohnson/pipekit/actions/workflows/lint.yml/badge.svg)](https://github.com/jejjohnson/pipekit/actions/workflows/lint.yml)
@@ -53,7 +53,7 @@ served = registry.load("production")
 record = pe.InferenceArtifact(pipeline_yaml, pinned_model_hashes={"prep": model_hash})
 ```
 
-None of it is a new serialisation format. The registry stores `Operator.state` from [pipekit-ops](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-ops), rebuilds with `Operator.from_state` and addresses with `pipekit_ops.pipeline_hash`, so anything that round-trips through `pipekit_ops.dumps` and `loads` can be stored, and `pipeline_hash(op, weights)` is the address before you store it. `S3ModelRegistry` runs the same code on any [fsspec](https://github.com/fsspec/filesystem_spec) URI, with [s3fs](https://github.com/fsspec/s3fs) for `s3://`. The bridges hand pipelines to the tools that run them: `DVCDatasetVersioning` calls the [DVC](https://github.com/iterative/dvc) CLI for dataset hashes, `HydraConfigLoader` writes and reads [Hydra](https://github.com/facebookresearch/hydra) `_target_` configs (with [hydra-zen](https://github.com/mit-ll-responsible-ai/hydra-zen) for `builds` specs), and `MetaflowStepAdapter` turns an operator into a [Metaflow](https://github.com/Netflix/metaflow) step. For [MLflow](https://github.com/mlflow/mlflow) and [W&B](https://github.com/wandb/wandb) the package gives the `ExperimentTracker` protocol and an extra that pins each library, and no adapter yet.
+None of it is a new serialisation format. The registry stores `Operator.state` from [pipekit-ops](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-ops), rebuilds with `Operator.from_state` and addresses with `pipekit_ops.pipeline_hash`, so anything that round-trips through `pipekit_ops.dumps` and `loads` can be stored, and `pipeline_hash(op, weights)` is the address before you store it. `S3ModelRegistry` runs the same code on any [fsspec](https://github.com/fsspec/filesystem_spec) URI, with [s3fs](https://github.com/fsspec/s3fs) for `s3://`. The bridges hand pipelines to the tools that run them: `DVCDatasetVersioning` calls the [DVC](https://github.com/iterative/dvc) CLI for dataset hashes, `HydraConfigLoader` writes and reads [Hydra](https://github.com/facebookresearch/hydra) `_target_` configs (with [hydra-zen](https://github.com/mit-ll-responsible-ai/hydra-zen) for `builds` specs), `MetaflowStepAdapter` turns an operator into a [Metaflow](https://github.com/Netflix/metaflow) step, and `MLflowTracker` logs runs to [MLflow](https://github.com/mlflow/mlflow), tagged with the pipeline hash. For [W&B](https://github.com/wandb/wandb) the package gives the `ExperimentTracker` protocol and an extra that pins the library, and no adapter yet.
 
 <p align="center"><img src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/pipekit_experiment_overview/pipekit_experiment_overview.png" alt="pipekit-experiment in one picture: one content address for a model, built from the pipeline's state and its weights, and the five things done with it: store, verify, promote, record and hand over" width="100%"></p>
 
@@ -89,7 +89,7 @@ pipekit-experiment is not on PyPI, so install it from the pipekit repository on 
 pip install "pipekit-ops @ git+https://github.com/jejjohnson/pipekit.git#subdirectory=packages/pipekit-ops" "pipekit-experiment @ git+https://github.com/jejjohnson/pipekit.git#subdirectory=packages/pipekit-experiment"
 ```
 
-Six extras add the tools: `s3` (fsspec and s3fs) for `S3ModelRegistry`, `dvc` (the DVC package, though the bridge calls the `dvc` CLI it installs), `hydra` (hydra-core and hydra-zen) for `HydraConfigLoader`, `metaflow` for `MetaflowStepAdapter`, and `mlflow` and `wandb`, which only pin those libraries for a tracker you write. Each bridge imports its tool on first use and says which extra to install when it is missing, so the package imports cleanly with no extras.
+Six extras add the tools: `s3` (fsspec and s3fs) for `S3ModelRegistry`, `dvc` (the DVC package, though the bridge calls the `dvc` CLI it installs), `hydra` (hydra-core and hydra-zen) for `HydraConfigLoader`, `metaflow` for `MetaflowStepAdapter`, `mlflow` (the mlflow-skinny client) for `MLflowTracker`, and `wandb`, which only pins W&B for a tracker you write. Each bridge imports its tool on first use and says which extra to install when it is missing, so the package imports cleanly with no extras.
 
 ```bash
 pip install "pipekit-ops @ git+https://github.com/jejjohnson/pipekit.git#subdirectory=packages/pipekit-ops" "pipekit-experiment[s3] @ git+https://github.com/jejjohnson/pipekit.git#subdirectory=packages/pipekit-experiment"
@@ -233,7 +233,8 @@ pipekit-experiment is one package of the pipekit [uv workspace](https://docs.ast
 | Dataset versions for `DVCDatasetVersioning` (the `dvc` extra) | [`DVC`](https://github.com/iterative/dvc) |
 | Configs for `HydraConfigLoader` (the `hydra` extra) | [`Hydra`](https://github.com/facebookresearch/hydra) and [`hydra-zen`](https://github.com/mit-ll-responsible-ai/hydra-zen) |
 | Flow steps for `MetaflowStepAdapter` (the `metaflow` extra) | [`Metaflow`](https://github.com/Netflix/metaflow) |
-| Experiment tracking behind `ExperimentTracker` (the `mlflow` and `wandb` extras, no adapter yet) | [`MLflow`](https://github.com/mlflow/mlflow) and [`W&B`](https://github.com/wandb/wandb) |
+| Runs logged by `MLflowTracker` (the `mlflow` extra) | [`MLflow`](https://github.com/mlflow/mlflow) |
+| Experiment tracking behind `ExperimentTracker` (the `wandb` extra, no adapter yet) | [`W&B`](https://github.com/wandb/wandb) |
 
 Dependencies point one way: pipekit-experiment imports pipekit-ops and nothing else from the workspace (not pipekit-array, though array-backed operators store like any other), and no package it builds on imports it. Inside the workspace, pipekit-train depends on it for the `MetricWriter` protocol that `TrainingLoop` writes to, its `TrainingLoop.run()` returns a `TrainingArtifact` from `pipekit_experiment.artifacts`, and its `Checkpoint` and `LogToExperiment` callbacks take any `ModelRegistry` or `ExperimentTracker` by shape; pipekit-jax imports nothing from it, and `JaxModelOp.from_registry` reads weights from any `ModelRegistry`; the `pipekit` umbrella installs it. Outside the workspace, vardax lists it in its `persist` extra and geostack's report notebooks import `LocalModelRegistry`.
 

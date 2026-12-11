@@ -57,3 +57,9 @@ Requires `pipekit-experiment[hydra]`.
 Requires `pipekit-experiment[metaflow]`.
 
 ::: pipekit_experiment.bridges.metaflow
+
+### MLflow
+
+Requires `pipekit-experiment[mlflow]`.
+
+::: pipekit_experiment.bridges.mlflow

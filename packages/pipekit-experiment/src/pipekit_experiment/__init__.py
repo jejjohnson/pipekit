@@ -24,6 +24,7 @@ as in pipekit-array, and are gated behind their tool's optional extra:
 - `bridges.dvc.DVCDatasetVersioning` — ``[dvc]``.
 - `bridges.hydra.HydraConfigLoader` — ``[hydra]``.
 - `bridges.metaflow.MetaflowStepAdapter` — ``[metaflow]``.
+- `bridges.mlflow.MLflowTracker` — ``[mlflow]``.
 
 See master plan Report 12.
 """
