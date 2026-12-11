@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.4.2...pipekit-ops-v0.4.3) (2026-12-11)
+
+
+### Features
+
+* **ops:** pipeline_hash sees the arrays, models and keys an operator keeps out of its config ([#433](https://github.com/jejjohnson/pipekit/issues/433)) ([b5cb1fb](https://github.com/jejjohnson/pipekit/commit/b5cb1fbe4956930cccc725fc8b5e1ae653ffefaf)), closes [#432](https://github.com/jejjohnson/pipekit/issues/432)
+
 ## [0.4.2](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.4.1...pipekit-ops-v0.4.2) (2026-12-04)
 
 

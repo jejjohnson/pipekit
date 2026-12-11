@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.4...pipekit-array-v0.3.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* **array:** keep an array input as given in cumulative_max ([#428](https://github.com/jejjohnson/pipekit/issues/428)) ([974bcf6](https://github.com/jejjohnson/pipekit/commit/974bcf6cf450e2bf446c8d609fd205230755bcb0))
+
 ## [0.3.4](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.3...pipekit-array-v0.3.4) (2026-12-06)
 
 
