@@ -387,6 +387,74 @@ def test_mixture_dataset_resumes_on_the_next_batch():
         np.testing.assert_array_equal(resumed.next_batch()[0], expected[0])
 
 
+class _Ledger:
+    """A callback that adds its own entries to the artifact."""
+
+    def __init__(self, entries: Any) -> None:
+        self.entries = entries
+
+    def artifact_metadata(self) -> Any:
+        return self.entries
+
+
+class _Other(_Ledger):
+    pass
+
+
+def _artifact_with(*callbacks: Any):
+    loop = TrainingLoop(
+        model_op=_ScaleModel(),
+        dataset=_toy_dataset(),
+        loss=MSE(),
+        max_steps=10,
+        callbacks=callbacks,
+    )
+    return loop._build_artifact(_ScaleModel(), {"backend": "equinox"})
+
+
+def test_callback_metadata_lands_under_the_class_name():
+    artifact = _artifact_with(_Ledger({"a": 1}))
+    assert artifact.metadata == {"_Ledger": {"a": 1}}
+
+
+def test_callbacks_of_one_class_get_numbered_keys_in_order():
+    artifact = _artifact_with(
+        _Ledger({"a": 1}), _Other({"b": 2}), _Ledger({"a": 3}), _Ledger({"a": 4})
+    )
+    assert artifact.metadata == {
+        "_Ledger": {"a": 1},
+        "_Other": {"b": 2},
+        "_Ledger#2": {"a": 3},
+        "_Ledger#3": {"a": 4},
+    }
+
+
+def test_callback_metadata_must_be_json_and_names_the_callback():
+    with pytest.raises(TypeError, match=r"_Ledger.*JSON-serialisable"):
+        _artifact_with(_Ledger({"a": np.zeros(2)}))
+    with pytest.raises(TypeError, match=r"_Other#2.*mapping"):
+        _artifact_with(_Other({}), _Other([1, 2]))
+
+
+def test_callbacks_without_the_method_leave_metadata_empty():
+    class _OnlyStep:
+        def on_step_end(self, loop: Any, state: Any, metrics: Any) -> None:
+            return None
+
+    assert _artifact_with().metadata == {}
+    assert _artifact_with(_OnlyStep()).metadata == {}
+    assert _artifact_with(_Ledger({})).metadata == {}
+
+
+def test_callback_metadata_round_trips_through_save_and_load(tmp_path):
+    from pipekit_experiment.artifacts import TrainingArtifact
+
+    artifact = _artifact_with(_Ledger({"ledger_hash": "abc", "versions": 3}))
+    artifact.save(tmp_path / "artifact")
+    loaded = TrainingArtifact.load(tmp_path / "artifact")
+    assert loaded.metadata == {"_Ledger": {"ledger_hash": "abc", "versions": 3}}
+
+
 def test_training_loop_forbid_in_yaml():
     """TrainingLoop carries closures (model_op, dataset, callbacks) so
     is marked forbid_in_yaml = True."""

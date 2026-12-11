@@ -14,6 +14,7 @@ contradicts the design's optional-hook model. Adapters dispatch via
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol
 
 from pipekit_ops import Operator
@@ -31,8 +32,8 @@ if TYPE_CHECKING:
 class Callback(Protocol):
     """Per-step / per-epoch / per-eval hooks.
 
-    Each of the five hooks is **optional** at runtime. Adapters
-    dispatch via ``getattr(cb, hook_name, None)`` so a callback that
+    Each of the five hooks, and ``artifact_metadata``, is **optional** at
+    runtime. Adapters dispatch via ``getattr(cb, hook_name, None)`` so a callback that
     only cares about one hook (say, ``on_step_end`` for a metric
     logger) implements just that method.
 
@@ -71,6 +72,17 @@ class Callback(Protocol):
     ) -> None: ...
 
     def on_train_end(self, loop: Any, state: CarryState) -> None: ...
+
+    def artifact_metadata(self) -> Mapping[str, Any]:
+        """What this callback adds to the run's ``TrainingArtifact.metadata``.
+
+        Optional like the hooks: the loop calls it once, after ``on_train_end``,
+        through ``getattr``, so a callback without it contributes nothing. The
+        result must be JSON-serialisable. It lands in ``metadata`` under the
+        callback's class name, or ``Name#2``, ``Name#3`` for further callbacks of
+        the same class, so two callbacks never write the same key.
+        """
+        ...
 
 
 # ---------------------------------------------------------------------

@@ -298,3 +298,17 @@ def test_log_to_experiment_apply_raises():
     cb = LogToExperiment(tracker=tracker, run_name="r")
     with pytest.raises(TypeError, match="callback"):
         cb(None)
+
+
+def test_bundled_callbacks_add_no_artifact_metadata():
+    """The bundled callbacks keep the artifact's metadata empty, as before."""
+    from pipekit_train import MSE, IterableDataset, TrainingLoop
+
+    loop = TrainingLoop(
+        model_op=Const(1),
+        dataset=IterableDataset(source=[], content_hash="empty"),
+        loss=MSE(),
+        max_steps=1,
+        callbacks=(EarlyStopping(metric="val_loss"), Checkpoint()),
+    )
+    assert loop._build_artifact(Const(1), {}).metadata == {}
