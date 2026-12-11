@@ -15,7 +15,9 @@ import pytest
 from pipekit_ops import Const, Operator, StatefulOperator
 from pipekit_train import (
     MSE,
+    ArrayDataset,
     IterableDataset,
+    MixtureDataset,
     TrainerCarryState,
     TrainingLoop,
     ValidationStep,
@@ -351,6 +353,38 @@ def test_dataset_hash_covers_the_validation_set():
 def test_dataset_hash_without_validation_is_the_training_hash():
     """Without a validation set the hash is the one `main` recorded."""
     assert _artifact_hash(None) == _toy_dataset().content_hash()
+
+
+def _mixture(seed: int = 5) -> MixtureDataset:
+    real = ArrayDataset(np.arange(12.0), np.arange(12.0))
+    simulated = ArrayDataset(100.0 + np.arange(9.0), 100.0 + np.arange(9.0))
+    return MixtureDataset([real, simulated], [0.5, 0.5], n_samples=40, seed=seed)
+
+
+def test_mixture_dataset_hash_reaches_the_artifact():
+    """A mixture records a hash that names its parts, unlike an iterable of batches."""
+    loop = TrainingLoop(
+        model_op=_ScaleModel(), dataset=_mixture(), loss=MSE(), max_steps=10
+    )
+    artifact = loop._build_artifact(_ScaleModel(), {"backend": "equinox"})
+    assert artifact.dataset_hash is not None
+    assert artifact.dataset_hash == _mixture().content_hash()
+    assert artifact.dataset_hash != _mixture(seed=6).content_hash()
+
+
+def test_mixture_dataset_resumes_on_the_next_batch():
+    """The built-in batcher resumes a mixture on the batch an unbroken run reads."""
+    from pipekit_train.backends._batches import BatchSource
+
+    whole = BatchSource(_mixture(), 4, seed=2)
+    seen = [whole.next_batch() for _ in range(3)]
+    interrupted = BatchSource(_mixture(), 4, seed=2)
+    interrupted.next_batch()
+    state = interrupted.get_state()
+    resumed = BatchSource(_mixture(), 4, seed=2)
+    resumed.set_state(state)
+    for expected in seen[1:]:
+        np.testing.assert_array_equal(resumed.next_batch()[0], expected[0])
 
 
 def test_training_loop_forbid_in_yaml():

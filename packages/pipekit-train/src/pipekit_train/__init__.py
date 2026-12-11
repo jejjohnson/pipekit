@@ -3,7 +3,7 @@
 Five areas, each with one job. An area imports only from the ones before it.
 
 - `pipekit_train.data`: `TrainingDataset`, `IterableDataset`,
-  `SimulationDataset`, `CachedDataset`, `Split` and `hash_config`.
+  `SimulationDataset`, `CachedDataset`, `MixtureDataset`, `Split` and `hash_config`.
 - `pipekit_train.losses`: `Loss`, `MSE`, `NLL`, `KL`, `Composite` and
   `call_loss`.
 - `pipekit_train.loop`: `TrainingLoop`, `ValidationStep`, `TrainerCarryState`,
@@ -30,6 +30,7 @@ from pipekit_train.data import (
     ArrayDataset,
     CachedDataset,
     IterableDataset,
+    MixtureDataset,
     SimulationDataset,
     TrainingDataset,
 )
@@ -80,6 +81,7 @@ __all__ = [
     "LogToExperiment",
     "Loss",
     "MetricWriter",
+    "MixtureDataset",
     "ParameterGrid",
     "SimulationDataset",
     "SweepCarryState",

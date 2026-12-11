@@ -10,8 +10,10 @@ import numpy as np
 import pytest
 from pipekit_ops import Lambda, Operator, StatefulOperator
 from pipekit_train.data._datasets import (
+    ArrayDataset,
     CachedDataset,
     IterableDataset,
+    MixtureDataset,
     SimulationDataset,
     TrainingDataset,
 )
@@ -888,3 +890,115 @@ def test_array_dataset_batches_need_enough_rows() -> None:
 
     with pytest.raises(ValueError, match="batch_size"):
         BatchSource(ArrayDataset(np.zeros(3), np.zeros(3)), 4, seed=0)
+
+
+# --- MixtureDataset -------------------------------------------------------
+
+
+def _mix_parts() -> tuple[ArrayDataset, ArrayDataset]:
+    a = ArrayDataset(np.arange(10.0), np.arange(10.0))
+    b = ArrayDataset(100.0 + np.arange(7.0), 100.0 + np.arange(7.0))
+    return a, b
+
+
+def _mix(**overrides: Any) -> MixtureDataset:
+    kwargs: dict[str, Any] = {"weights": [0.5, 0.5], "n_samples": 50, "seed": 3}
+    kwargs.update(overrides)
+    parts = kwargs.pop("parts", _mix_parts())
+    return MixtureDataset(parts, **kwargs)
+
+
+def test_mixture_items_follow_source_of() -> None:
+    mix = _mix()
+    parts = _mix_parts()
+    for i in range(len(mix)):
+        k, j = mix.source_of(i)
+        assert float(mix[i][0]) == float(parts[k][j][0])
+    assert mix.source_of(-1) == mix.source_of(49)
+    with pytest.raises(IndexError):
+        mix.source_of(50)
+
+
+def test_mixture_is_the_same_in_another_process() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import numpy as np\n"
+        "from pipekit_train import ArrayDataset, MixtureDataset\n"
+        "a = ArrayDataset(np.arange(10.0), np.arange(10.0))\n"
+        "b = ArrayDataset(100.0 + np.arange(7.0), 100.0 + np.arange(7.0))\n"
+        "m = MixtureDataset([a, b], [0.5, 0.5], 50, seed=3)\n"
+        "print([m.source_of(i) for i in range(50)],"
+        " [float(m[i][0]) for i in range(50)], m.content_hash())\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    mix = _mix()
+    here = (
+        f"{[mix.source_of(i) for i in range(50)]} "
+        f"{[float(mix[i][0]) for i in range(50)]} {mix.content_hash()}"
+    )
+    assert out == here
+
+
+def test_mixture_shares_match_the_weights() -> None:
+    w = [0.2, 0.5, 0.3]
+    parts = [ArrayDataset(np.arange(5.0), np.arange(5.0)) for _ in w]
+    n = 100_000
+    mix = MixtureDataset(parts, w, n_samples=n, seed=1)
+    counts = np.bincount([mix.source_of(i)[0] for i in range(n)], minlength=3)
+    for k, wk in enumerate(w):
+        sigma = np.sqrt(wk * (1 - wk) / n)
+        assert abs(counts[k] / n - wk) < 3 * sigma
+
+
+def test_mixture_zero_weight_part_is_never_drawn() -> None:
+    mix = _mix(weights=[0.0, 1.0], n_samples=500)
+    assert {mix.source_of(i)[0] for i in range(500)} == {1}
+    mix = _mix(weights=[1.0, 0.0], n_samples=500)
+    assert {mix.source_of(i)[0] for i in range(500)} == {0}
+
+
+def test_mixture_hash_changes_with_each_input_only() -> None:
+    base = _mix().content_hash()
+    assert _mix().content_hash() == base
+    _, b = _mix_parts()
+    other = ArrayDataset(np.arange(10.0) + 1, np.arange(10.0))
+    assert _mix(parts=(other, b)).content_hash() != base
+    assert _mix(weights=[0.4, 0.6]).content_hash() != base
+    assert _mix(n_samples=51).content_hash() != base
+    assert _mix(seed=4).content_hash() != base
+    assert _mix(split="val").content_hash() != base
+    assert _mix(weights=[1.0, 1.0]).content_hash() == base
+
+
+def test_mixture_with_split_moves_every_part() -> None:
+    mix = _mix().with_split("val")
+    assert mix.split == "val"
+    assert all(part.split == "val" for part in mix.parts)
+    assert (
+        mix.content_hash()
+        == _mix(
+            parts=[p.with_split("val") for p in _mix_parts()], split="val"
+        ).content_hash()
+    )
+
+
+def test_mixture_rejects_bad_input() -> None:
+    class _NoHash:
+        def __len__(self) -> int:
+            return 1
+
+        def __getitem__(self, i: int) -> Any:
+            return (0, 0)
+
+    a, _ = _mix_parts()
+    with pytest.raises(TypeError, match=r"part 1 .*_NoHash"):
+        MixtureDataset([a, _NoHash()], [0.5, 0.5], 10)
+    for bad in ([-0.1, 1.1], [0.0, 0.0], [float("nan"), 1.0], [1.0]):
+        with pytest.raises(ValueError):
+            _mix(weights=bad)
+    with pytest.raises(ValueError):
+        _mix(seed=-1)

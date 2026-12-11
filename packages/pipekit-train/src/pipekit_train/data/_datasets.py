@@ -13,6 +13,8 @@ Classes in this module:
   prior operator to generate ``(params, simulator_output)`` pairs.
   Supports both single-step emulation and trajectory rollouts.
 - `CachedDataset` — disk/fsspec-backed cache (zarr in v0.1).
+- `MixtureDataset` — an indexable draw from several datasets with fixed
+  probabilities, whose content hash names the parts, the weights and the seed.
 
 See ``docs/design/api/datasets.md``.
 """
@@ -22,7 +24,7 @@ from __future__ import annotations
 import copy
 import os
 import warnings
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Any, ClassVar, Literal, cast
 
 from pipekit_ops import CarryState, Operator
@@ -350,6 +352,163 @@ class ArrayDataset(TrainingDataset):
 
     def get_config(self) -> dict[str, Any]:
         return {"n_samples": self._n, "seed": self.seed, "split": self.split}
+
+
+class MixtureDataset(TrainingDataset):
+    """An indexable mixture: each item comes from one of several datasets.
+
+        cᵢ ~ Categorical(w),   jᵢ ~ U{0, …, |D_cᵢ| - 1},   item i = D_cᵢ[jᵢ]
+
+    Item ``i`` is a pure function of ``(seed, split, i)``: both draws come from
+    ``numpy.random.Generator(PCG64(SeedSequence([seed, split_id, i])))``, so the
+    same index gives the same item in every process and after a restart. The
+    training loop's batcher therefore shuffles, shards and resumes a mixture
+    exactly as it does an `ArrayDataset`, and `content_hash` names the parts,
+    the weights, the length and the seed, so the run's artifact records what it
+    trained on. For streaming sources use a Grain pipeline instead.
+
+    Args:
+        parts: The datasets D₁, …, D_K. Each needs ``len``, ``getitem``,
+            ``content_hash()`` and ``with_split``.
+        weights: One weight per part, finite and non-negative with a positive
+            sum. They are normalised once. A zero weight keeps a part in the
+            record and never draws from it.
+        n_samples: The length N of the mixture, chosen by the caller.
+        seed: Non-negative seed k₀ of the draws.
+        split: ``"train"`` (default), ``"val"`` or ``"test"``. It enters the
+            draws and the hash; `with_split` also moves every part.
+
+    Raises:
+        TypeError: If a part has no ``content_hash()``.
+        ValueError: If ``parts`` is empty, ``weights`` do not match it or are
+            not finite, non-negative and positive in sum, ``n_samples`` is
+            negative, ``seed`` is negative, or a part with positive weight is
+            empty.
+
+    Examples:
+        >>> import numpy as np
+        >>> from pipekit_train import ArrayDataset, MixtureDataset
+        >>> a = ArrayDataset(np.zeros(4), np.zeros(4))
+        >>> b = ArrayDataset(np.ones(4), np.ones(4))
+        >>> mix = MixtureDataset([a, b], weights=[0.5, 0.5], n_samples=10, seed=1)
+        >>> len(mix), mix.source_of(0) == mix.source_of(0)
+        (10, True)
+    """
+
+    forbid_in_yaml: ClassVar[bool] = True
+    __config_mixin_auto__ = False
+    _SPLIT_IDS: ClassVar[dict[str, int]] = {"train": 0, "val": 1, "test": 2}
+
+    def __init__(
+        self,
+        parts: Sequence[TrainingDataset],
+        weights: Sequence[float],
+        n_samples: int,
+        seed: int = 0,
+        split: Split = "train",
+    ) -> None:
+        super().__init__(seed=seed, split=split)
+        import numpy as np
+
+        parts = tuple(parts)
+        if not parts:
+            raise ValueError("MixtureDataset needs at least one part.")
+        for k, part in enumerate(parts):
+            if not callable(getattr(part, "content_hash", None)):
+                raise TypeError(
+                    f"MixtureDataset part {k} ({type(part).__name__}) has no "
+                    "content_hash(), so the mixture could not claim a hash."
+                )
+        w = np.asarray(list(weights), dtype=np.float64)
+        if w.shape != (len(parts),):
+            raise ValueError(
+                f"MixtureDataset: got {w.size} weights for {len(parts)} parts."
+            )
+        if not np.all(np.isfinite(w)) or np.any(w < 0) or not w.sum() > 0:
+            raise ValueError(
+                "MixtureDataset weights must be finite and non-negative with a "
+                f"positive sum; got {list(map(float, w))}."
+            )
+        if int(n_samples) < 0:
+            raise ValueError(f"n_samples must be non-negative; got {n_samples}.")
+        if self.seed < 0:
+            raise ValueError(f"seed must be non-negative; got {seed}.")
+        for k, part in enumerate(parts):
+            if w[k] > 0 and len(cast(Any, part)) == 0:
+                raise ValueError(
+                    f"MixtureDataset part {k} ({type(part).__name__}) is empty "
+                    "but has a positive weight."
+                )
+        self.parts = parts
+        self.weights = tuple(float(x) for x in w / w.sum())
+        self.n_samples = int(n_samples)
+        self._cum = np.cumsum(np.asarray(self.weights))
+        self._last = int(np.flatnonzero(w > 0)[-1])
+
+    def __len__(self) -> int:
+        return self.n_samples
+
+    def source_of(self, i: int) -> tuple[int, int]:
+        """The part and the index within it that item ``i`` is drawn from.
+
+        Args:
+            i: An item index in ``[-N, N)``.
+
+        Returns:
+            ``(part index, index within the part)``.
+
+        Raises:
+            IndexError: If ``i`` is out of range.
+        """
+        import numpy as np
+
+        i = int(i)
+        if i < 0:
+            i += self.n_samples
+        if not 0 <= i < self.n_samples:
+            raise IndexError(i)
+        seq = np.random.SeedSequence([self.seed, self._SPLIT_IDS[self.split], i])
+        rng = np.random.Generator(np.random.PCG64(seq))
+        k = min(int(np.searchsorted(self._cum, rng.random(), side="right")), self._last)
+        j = int(rng.integers(len(cast(Any, self.parts[k]))))
+        return k, j
+
+    def __getitem__(self, i: int) -> tuple[Any, Any]:
+        k, j = self.source_of(i)
+        return cast(Any, self.parts[k])[j]
+
+    def __iter__(self) -> Iterator[tuple[Any, Any]]:
+        for i in range(self.n_samples):
+            yield self[i]
+
+    def content_hash(self) -> str:
+        """Hash of the parts' hashes, the weights, ``n_samples``, seed and split."""
+        return hash_config(
+            "MixtureDataset",
+            [part.content_hash() for part in self.parts],
+            list(self.weights),
+            self.n_samples,
+            self.seed,
+            self.split,
+        )
+
+    def with_split(self, split: Split) -> MixtureDataset:
+        """The mixture of each part's ``with_split(split)``, with the same weights."""
+        return MixtureDataset(
+            [part.with_split(split) for part in self.parts],
+            self.weights,
+            self.n_samples,
+            seed=self.seed,
+            split=split,
+        )
+
+    def get_config(self) -> dict[str, Any]:
+        return {
+            "weights": list(self.weights),
+            "n_samples": self.n_samples,
+            "seed": self.seed,
+            "split": self.split,
+        }
 
 
 class SimulationDataset(TrainingDataset):

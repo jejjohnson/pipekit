@@ -189,6 +189,23 @@ exposes an `invalidate()` method that deletes the cache directory
 keyed on the current content hash; full re-cache happens on the
 next `__iter__`.
 
+## `MixtureDataset`
+
+An indexable mixture of datasets with fixed probabilities. Item `i` is a pure function of `(seed, split, i)`: a part is drawn from `Categorical(w)` and an index uniformly within it, from a `numpy.random.Generator(PCG64(SeedSequence([seed, split_id, i])))`. The built-in batcher therefore shuffles, shards and resumes it exactly.
+
+```python
+class MixtureDataset(TrainingDataset):
+    def __init__(self, parts, weights, n_samples, seed=0, split="train") -> None: ...
+    def source_of(self, i: int) -> tuple[int, int]:
+        """(part index, index within the part) of item i."""
+    def content_hash(self) -> str:
+        # hash_config("MixtureDataset", part hashes, weights, n_samples, seed, split)
+    def with_split(self, split) -> MixtureDataset:
+        # the mixture of each part's with_split(split)
+```
+
+Weights are normalised once; a zero weight keeps a part in the record and never draws from it. A part without `content_hash()` raises `TypeError` at construction. Streaming sources stay with a Grain pipeline.
+
 ## `XarrayWindowDataset` (moved to geopatcher)
 
 The lazy, indexable windowed-Zarr dataset now lives in geotoolz-patcher as
