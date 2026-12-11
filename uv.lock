@@ -3808,7 +3808,7 @@ requires-dist = [
 
 [[package]]
 name = "pipekit-array"
-version = "0.3.5"
+version = "0.3.4"
 source = { editable = "packages/pipekit-array" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -3902,7 +3902,7 @@ provides-extras = ["cycle"]
 
 [[package]]
 name = "pipekit-experiment"
-version = "0.2.4"
+version = "0.2.3"
 source = { editable = "packages/pipekit-experiment" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -4079,7 +4079,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.31" }]
 
 [[package]]
 name = "pipekit-ops"
-version = "0.4.3"
+version = "0.4.2"
 source = { editable = "packages/pipekit-ops" }
 
 [[package]]
