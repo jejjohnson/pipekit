@@ -14,13 +14,13 @@ The packages are the core `pipekit-ops`, its six sister packages (`pipekit-array
 ## Build & Test Commands
 
 ```bash
-make install     # uv sync --all-groups except train-extras, then pre-commit hooks
-make test        # Run the unit tier (make test-docs, test-extended and test-all run the others)
-make lint        # Lint code (ruff check .)
-make format      # Format code (ruff format + ruff check --fix)
-make typecheck   # Type check (ty check on every package's src dir)
-make precommit   # Run pre-commit on all files
-make docs-serve  # Serve docs locally
+uv run poe install     # uv sync --all-groups except train-extras, then pre-commit hooks
+uv run poe test        # Run the unit tier (uv run poe test-docs, test-extended and test-all run the others)
+uv run poe lint        # Lint code (ruff check .)
+uv run poe format      # Format code (ruff format + ruff check --fix)
+uv run poe typecheck   # Type check (ty check on every package's src dir)
+uv run poe precommit   # Run pre-commit on all files
+uv run poe docs-serve  # Serve docs locally
 ```
 
 ## Before Every Commit: Mandatory Checklist
@@ -29,7 +29,7 @@ make docs-serve  # Serve docs locally
 
 ```bash
 # 1. Tests: zero failures required
-make test && make test-docs
+uv run poe test && uv run poe test-docs
 
 # 2. Lint: run on the ENTIRE repo (includes tests/ and scripts/)
 uv run --group lint ruff check .
@@ -38,7 +38,7 @@ uv run --group lint ruff check .
 uv run --group lint ruff format --check .
 
 # 4. Type check: every package's src dir
-make typecheck
+uv run poe typecheck
 ```
 
 > **Common pitfall**: Running `ruff check packages/pipekit-ops/src/` instead of `ruff check .` misses import-sorting errors in `tests/` and `scripts/`. The CI workflow runs `ruff check .`. Always use `.` (repo root), not a subdirectory.

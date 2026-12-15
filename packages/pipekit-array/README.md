@@ -303,14 +303,14 @@ The package is developed inside the workspace, so clone the repository and run t
 ```bash
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
-make install                                   # uv sync of every group but train-extras + pre-commit hooks
+uv run poe install                                   # uv sync of every group but train-extras + pre-commit hooks
 uv run pytest packages/pipekit-array/tests     # this package's tests
-make lint                                      # ruff check on the whole repo
-make typecheck                                 # ty check on every package
-make docs                                      # the MyST prose and the API reference, with a link check
+uv run poe lint                                      # ruff check on the whole repo
+uv run poe typecheck                                 # ty check on every package
+uv run poe docs                                      # the MyST prose and the API reference, with a link check
 ```
 
-`make help` lists every task. [`AGENTS.md`](https://github.com/jejjohnson/pipekit/blob/main/AGENTS.md) holds the rules for contributors and coding agents across the workspace: the definition of done, the commit and PR conventions, and the docs build.
+`uv run poe` lists every task. [`AGENTS.md`](https://github.com/jejjohnson/pipekit/blob/main/AGENTS.md) holds the rules for contributors and coding agents across the workspace: the definition of done, the commit and PR conventions, and the docs build.
 
 ## 📄 License
 

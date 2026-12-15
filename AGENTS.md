@@ -75,10 +75,10 @@ For multi-step tasks, state a brief plan:
 
 **All agents must** verify that every one of the following passes before creating a commit or reporting progress. No exceptions.
 
-1. **Tests**: `make test` and `make test-docs` must have 0 failures.
-2. **Lint**: `uv run --group lint ruff check .` (or `make lint`) must report no issues.
+1. **Tests**: `uv run poe test` and `uv run poe test-docs` must have 0 failures.
+2. **Lint**: `uv run --group lint ruff check .` (or `uv run poe lint`) must report no issues.
 3. **Format**: `uv run --group lint ruff format --check .` must report no files to reformat.
-4. **Type checks**: `make typecheck` (or `uv run --group typecheck ty check packages/<pkg>/src/<pkg>` per package) must report no errors in changed files.
+4. **Type checks**: `uv run poe typecheck` (or `uv run --group typecheck ty check packages/<pkg>/src/<pkg>` per package) must report no errors in changed files.
 
 > **Common pitfall**: Running `ruff check packages/<pkg>/src/` instead of `ruff check .` misses lint errors in `tests/` and `scripts/`. CI runs `ruff check .` on the entire repo, so always use `.` (repo root), not a subdirectory. The monorepo has eight packages under `packages/` (seven plus the code-free `pipekit` umbrella); per-package lint/format is never sufficient.
 
@@ -106,10 +106,10 @@ The tiers, their names and the workflows are the same in every repository of the
 `.github/workflows/environments.yml` runs pipekit-array's unit tests without array-api-compat and on torch. A failure on main files an issue labelled `ci-failure`, and the next run that passes the same tests closes it. `uv run --script .github/scripts/ci.py plan origin/main` shows what a branch would run. What differs from other repositories goes in `[tool.geostack.ci]` in `pyproject.toml`; `ci.yml`, `full-tests.yml`, `stack-top.yml` and the `ci*.py` scripts are synced from pypackage_template and are never edited here.
 
 ```bash
-make test            # the unit tier (no coverage)
-make test-docs       # the tests that read a README, a page or a notebook
-make test-extended   # the slow and integration tests (CI runs them after the merge)
-make test-all        # every tier
+uv run poe test            # the unit tier (no coverage)
+uv run poe test-docs       # the tests that read a README, a page or a notebook
+uv run poe test-extended   # the slow and integration tests (CI runs them after the merge)
+uv run poe test-all        # every tier
 uv run --script .github/scripts/ci.py run unit packages/pipekit-ops/tests -k name   # part of one tier
 ```
 
@@ -176,8 +176,8 @@ Plans and design documents go in `.plans/` (gitignored, never committed). If a p
 
 The docs are built by two tools into one site (`docs/README.md` explains the split): mystmd builds the guides, tutorials, design pages and executed notebooks from `docs/myst.yml`, and Zensical + mkdocstrings builds the API reference from `mkdocs.yml` into `/reference/`. mystmd is a Node CLI (`npm install -g mystmd`).
 
-- **Build and check**: `make docs` builds both halves into `public/` and fails on any broken link, including links between the halves.
-- **Preview**: `make docs-serve` builds, then serves `public/` at http://127.0.0.1:8000.
+- **Build and check**: `uv run poe docs` builds both halves into `public/` and fails on any broken link, including links between the halves.
+- **Preview**: `uv run poe docs-serve` builds, then serves `public/` at http://127.0.0.1:8000.
 - **CI**: `docs.yml` runs the same build on every pull request, and `pages.yml` deploys `public/` through GitHub Actions on every push to `main`.
 - **The table of contents** is the `toc` in `docs/myst.yml`; a page missing from it is not built, and each entry's `title` is its nav label. Page URLs are flat (from the file name).
 - **Prose is MyST Markdown**: `:::{note}` directives rather than `!!! note`, `::::{tab-set}` rather than `=== "…"`, `(label)=` before a heading to link to it, and API links as ``[`Sequential`](xref:api#pipekit_ops.Sequential)`` or by the deployed `/reference/` URL. Never link to a file under `docs/api/` or to a page left out of the `toc`: mystmd would publish it as a raw download, and `build_docs.py` fails on it.

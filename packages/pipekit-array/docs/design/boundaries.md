@@ -102,7 +102,7 @@ The v0.1 implementation PRs close on the list below; ticks mark what pipekit-arr
 - [x] `_namespace.array_namespace()` shim implemented and tested.
 - [ ] Per-backend CI fan-out for `numpy`, `jax`, `torch` via the conftest `_make_array(backend, ...)` fixture.
   The fixture exists, but the workspace dev group installs neither `torch` nor `array-api-compat`, so the torch cases skip.
-- [ ] `cupy` and `dask` exercised by opt-in `make test-cupy` / `make test-dask` targets.
+- [ ] `cupy` and `dask` exercised by opt-in `poe test-cupy` / `poe test-dask` tasks.
   Neither target exists; dask is in the dev group instead, so the dim-function and xarray tests run on dask in the main suite, and cupy is not exercised.
 - [x] All YAML-eligible operators round-trip (`dumps(op)`, then `loads`), with a content hash stable across runs (`test_gate_a1_round_trip_array.py`).
   `ModelOp` and the per-tap operators returned by `Histogram.at(key)` would carry `forbid_in_yaml = True` and are excluded from this check (`architecture.md` §5).

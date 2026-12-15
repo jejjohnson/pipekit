@@ -326,15 +326,15 @@ From the workspace root:
 ```bash
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
-make install                                # every dependency group except train-extras, and the pre-commit hooks
+uv run poe install                                # every dependency group except train-extras, and the pre-commit hooks
 uv sync --group dev --group train-extras    # the Equinox, NumPyro and BlackJAX backends
 uv run --group train-extras pytest packages/pipekit-train/tests
-make lint                                   # ruff over the workspace
-make typecheck                              # ty over every package
-make docs                                   # the MyST prose and the Zensical API reference, into public/
+uv run poe lint                                   # ruff over the workspace
+uv run poe typecheck                              # ty over every package
+uv run poe docs                                   # the MyST prose and the Zensical API reference, into public/
 ```
 
-The backend tests skip without the `train-extras` group, which `make install` leaves out; CI installs it as above. `make help` lists every target, and [`AGENTS.md`](https://github.com/jejjohnson/pipekit/blob/main/AGENTS.md) holds the rules for contributors and coding agents: the workflow, the checks a change must pass and the house style.
+The backend tests skip without the `train-extras` group, which `uv run poe install` leaves out; CI installs it as above. `uv run poe` lists every task, and [`AGENTS.md`](https://github.com/jejjohnson/pipekit/blob/main/AGENTS.md) holds the rules for contributors and coding agents: the workflow, the checks a change must pass and the house style.
 
 ## 🎓 References
 

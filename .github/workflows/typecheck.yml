@@ -20,8 +20,8 @@ jobs:
       - name: Install typecheck dependencies
         run: uv sync --group typecheck
       - name: Run ty check
-        run: make typecheck
+        run: uv run poe typecheck
       - name: Install the train extras
         run: uv sync --group typecheck --group train-extras
       - name: Run ty check with the train extras
-        run: make typecheck-extras
+        run: uv run poe typecheck-extras

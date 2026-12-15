@@ -270,14 +270,14 @@ With [uv](https://docs.astral.sh/uv/) installed:
 ```bash
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
-make install      # uv sync of every group but train-extras, plus the pre-commit hooks
-make test         # every package's unit tests
-make lint         # ruff check on the whole repository
-make typecheck    # ty on every package
-make docs-serve   # build the docs site and serve it locally
+uv run poe install      # uv sync of every group but train-extras, plus the pre-commit hooks
+uv run poe test         # every package's unit tests
+uv run poe lint         # ruff check on the whole repository
+uv run poe typecheck    # ty on every package
+uv run poe docs-serve   # build the docs site and serve it locally
 ```
 
-`make help` lists every target. Conventional Commits drive the releases (release-please, one version per package). The rules for contributors and coding agents are in [`AGENTS.md`](AGENTS.md), review follows [`CODE_REVIEW.md`](CODE_REVIEW.md), and the local workflow is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+`uv run poe` lists every task. Conventional Commits drive the releases (release-please, one version per package). The rules for contributors and coding agents are in [`AGENTS.md`](AGENTS.md), review follows [`CODE_REVIEW.md`](CODE_REVIEW.md), and the local workflow is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## 📄 License
 
