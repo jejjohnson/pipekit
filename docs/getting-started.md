@@ -10,10 +10,10 @@ The fastest path is to clone the workspace and sync it:
 ```bash
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
-make install
+uv run poe install
 ```
 
-`make install` syncs every dependency group except `train-extras`.
+`uv run poe install` syncs every dependency group except `train-extras`.
 The training examples below need the Equinox backend, so add it with `uv sync --group dev --group train-extras`.
 
 Once the packages publish to PyPI, you install only what you need:

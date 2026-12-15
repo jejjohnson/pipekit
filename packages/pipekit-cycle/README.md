@@ -373,14 +373,14 @@ The package is developed inside the workspace, so clone the repository and run t
 ```bash
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
-make install                                        # every dependency group and the pre-commit hooks
+uv run poe install                                        # every dependency group and the pre-commit hooks
 uv run pytest packages/pipekit-cycle/tests              # this package's tests
-make lint                                           # ruff check on the whole repo
-make typecheck                                      # ty check on every package
-make docs                                           # the MyST prose and the API reference, into public/
+uv run poe lint                                           # ruff check on the whole repo
+uv run poe typecheck                                      # ty check on every package
+uv run poe docs                                           # the MyST prose and the API reference, into public/
 ```
 
-`make help` lists every task. The root [`AGENTS.md`](https://github.com/jejjohnson/pipekit/blob/main/AGENTS.md) holds the rules for contributors and coding agents.
+`uv run poe` lists every task. The root [`AGENTS.md`](https://github.com/jejjohnson/pipekit/blob/main/AGENTS.md) holds the rules for contributors and coding agents.
 
 ## 🎓 References
 

@@ -17,7 +17,7 @@ pip install \
 | *(none)* | `pipekit-ops` | always; the core install is pure Python |
 | `array` | `pipekit-array` | your forward model or observation operator is made of pipekit-array operators |
 
-pipekit-cycle imports nothing from pipekit-array; the extra only installs it beside. A project that depends on pipekit-cycle pins a release tag and gives every pipekit package the same one, because the workspace members point at each other at one commit; the README's [install section](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-cycle#-install) has the `[tool.uv.sources]` block. From a checkout of the workspace, `make install` installs every package.
+pipekit-cycle imports nothing from pipekit-array; the extra only installs it beside. A project that depends on pipekit-cycle pins a release tag and gives every pipekit package the same one, because the workspace members point at each other at one commit; the README's [install section](https://github.com/jejjohnson/pipekit/tree/main/packages/pipekit-cycle#-install) has the `[tool.uv.sources]` block. From a checkout of the workspace, `uv run poe install` installs every package.
 
 ## The cycle
 

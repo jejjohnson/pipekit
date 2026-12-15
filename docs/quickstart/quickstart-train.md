@@ -31,7 +31,7 @@ The README has the install commands. This is what each extra adds and when it is
 
 `SimulationDataset` itself only asks its forward model for a `step(state, dt)` method and a `dt`, so any object with both works without the `cycle` extra; the extra brings pipekit-cycle's `CallableForward`, `Cycle` and the rest. Without `experiment`, `run()` returns a local dataclass with the same field names as `TrainingArtifact`.
 
-In the workspace, `make install` syncs every dependency group except `train-extras` (the `equinox`, `numpyro`, `blackjax` and `cache` extras), because ty reports new diagnostics once it can see those libraries. The backend tests skip without it, so install it to run them, as CI does:
+In the workspace, `uv run poe install` syncs every dependency group except `train-extras` (the `equinox`, `numpyro`, `blackjax` and `cache` extras), because ty reports new diagnostics once it can see those libraries. The backend tests skip without it, so install it to run them, as CI does:
 
 ```bash
 uv sync --group dev --group train-extras

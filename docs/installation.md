@@ -8,10 +8,10 @@ The full per-package install matrix.
 ```bash
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
-make install
+uv run poe install
 ```
 
-`make install` runs `uv sync --all-groups --no-group train-extras` and installs the pre-commit hooks.
+`uv run poe install` runs `uv sync --all-groups --no-group train-extras` and installs the pre-commit hooks.
 This pulls every package, every dev tool and every dependency group except `train-extras` (pipekit-train's `[equinox]`, `[numpyro]`, `[blackjax]` and `[cache]` extras), which we leave out because ty reports new diagnostics once it can see those libraries.
 Tests, docs, type checks and pre-commit hooks are then ready.
 The pipekit-train adapter tests skip without `train-extras`; to run them:
@@ -185,11 +185,11 @@ uv sync --group train-extras   # the pipekit-train backends, for their tests
 ## Verifying the install
 
 ```bash
-make test         # the unit tier (`make test-all` runs every tier)
-make typecheck    # ty check across all packages
-make lint         # ruff check . (the whole repo)
-make docs-serve   # build the docs site and serve it at http://127.0.0.1:8000
+uv run poe test         # the unit tier (`uv run poe test-all` runs every tier)
+uv run poe typecheck    # ty check across all packages
+uv run poe lint         # ruff check . (the whole repo)
+uv run poe docs-serve   # build the docs site and serve it at http://127.0.0.1:8000
 ```
 
-`make precommit` runs the pre-commit hooks: the file-hygiene checks (end of file, trailing whitespace, YAML, large files), `ruff` and `ruff-format`.
-See the Makefile for the full task surface (`make help`).
+`uv run poe precommit` runs the pre-commit hooks: the file-hygiene checks (end of file, trailing whitespace, YAML, large files), `ruff` and `ruff-format`.
+Run `uv run poe` for the full list of tasks.

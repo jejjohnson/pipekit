@@ -29,23 +29,23 @@ pipekit-train, 12 covers pipekit-experiment.
 ## Common Commands
 
 ```bash
-make install              # uv sync --all-groups except train-extras, then pre-commit hooks
-make test                 # the unit tier, all packages
-make test-docs            # the tests that read a README, a page or a notebook
-make test-extended        # the slow and integration tests (CI runs them after the merge)
-make test-all             # every tier
-make format               # ruff format . && ruff check --fix .
-make lint                 # ruff check .
-make typecheck            # ty check on every package's src dir
-make typecheck-extras     # the same with the train extras installed (sync --group typecheck --group train-extras first)
-make precommit            # pre-commit run --all-files
-make docs-serve           # build the docs site and serve it locally
+uv run poe install              # uv sync --all-groups except train-extras, then pre-commit hooks
+uv run poe test                 # the unit tier, all packages
+uv run poe test-docs            # the tests that read a README, a page or a notebook
+uv run poe test-extended        # the slow and integration tests (CI runs them after the merge)
+uv run poe test-all             # every tier
+uv run poe format               # ruff format . && ruff check --fix .
+uv run poe lint                 # ruff check .
+uv run poe typecheck            # ty check on every package's src dir
+uv run poe typecheck-extras     # the same with the train extras installed (sync --group typecheck --group train-extras first)
+uv run poe precommit            # pre-commit run --all-files
+uv run poe docs-serve           # build the docs site and serve it locally
 ```
 
 ### Running the pipekit-train adapter tests
 
 The Equinox and Bayesian adapter tests skip unless the `train-extras` group is
-installed, as the CI test job does. `make install` leaves it out because ty
+installed, as the CI test job does. `uv run poe install` leaves it out because ty
 reports new diagnostics once it can see those libraries.
 
 ```bash
@@ -62,10 +62,10 @@ uv run pytest packages/pipekit-ops/tests/test_observe.py::test_tap_passes_throug
 ### Pre-commit checklist (all four must pass)
 
 ```bash
-make test && make test-docs                         # Tests, the tiers of pull request CI
+uv run poe test && uv run poe test-docs                         # Tests, the tiers of pull request CI
 uv run --group lint ruff check .                    # Lint, the ENTIRE repo
 uv run --group lint ruff format --check .           # Format, the ENTIRE repo
-make typecheck                                      # ty on all eight src dirs
+uv run poe typecheck                                      # ty on all eight src dirs
 ```
 
 **Critical**: Always lint/format with `.` (repo root). CI runs
