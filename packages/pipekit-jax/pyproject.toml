@@ -23,6 +23,12 @@ dependencies = [
 # already has through pipekit-cycle's [array] extra, declared here).
 array = ["pipekit-array>=0.3.0"]
 
+[dependency-groups]
+# Siblings that only the tests import, so that a change to one runs them.
+test = [
+    "pipekit-experiment",
+]
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
