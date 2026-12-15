@@ -30,7 +30,10 @@ pipekit-train, 12 covers pipekit-experiment.
 
 ```bash
 make install              # uv sync --all-groups except train-extras, then pre-commit hooks
-make test                 # uv run pytest -v (all packages)
+make test                 # the unit tier, all packages
+make test-docs            # the tests that read a README, a page or a notebook
+make test-extended        # the slow and integration tests (CI runs them after the merge)
+make test-all             # every tier
 make format               # ruff format . && ruff check --fix .
 make lint                 # ruff check .
 make typecheck            # ty check on every package's src dir
@@ -59,7 +62,7 @@ uv run pytest packages/pipekit-ops/tests/test_observe.py::test_tap_passes_throug
 ### Pre-commit checklist (all four must pass)
 
 ```bash
-uv run pytest -q                                    # Tests
+make test && make test-docs                         # Tests, the tiers of pull request CI
 uv run --group lint ruff check .                    # Lint, the ENTIRE repo
 uv run --group lint ruff format --check .           # Format, the ENTIRE repo
 make typecheck                                      # ty on all eight src dirs

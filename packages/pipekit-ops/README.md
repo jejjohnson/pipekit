@@ -315,7 +315,7 @@ The package is developed inside the workspace, so clone the repository and run t
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
 make install                              # uv sync of every group but train-extras + pre-commit hooks
-uv run pytest packages/pipekit-ops/tests  # this package's fast tests
+uv run pytest packages/pipekit-ops/tests  # this package's tests
 make lint                                 # ruff check on the whole repo
 make typecheck                            # ty check on every package
 make docs                                 # the MyST prose and the Zensical API, checked for links

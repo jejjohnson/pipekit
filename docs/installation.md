@@ -185,7 +185,7 @@ uv sync --group train-extras   # the pipekit-train backends, for their tests
 ## Verifying the install
 
 ```bash
-make test         # full pytest suite (over 2,000 tests)
+make test         # the unit tier (`make test-all` runs every tier)
 make typecheck    # ty check across all packages
 make lint         # ruff check . (the whole repo)
 make docs-serve   # build the docs site and serve it at http://127.0.0.1:8000

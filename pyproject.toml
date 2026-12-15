@@ -125,15 +125,21 @@ lines-after-imports = 2
 python-version = "3.12"
 
 [tool.pytest.ini_options]
+xfail_strict = true
+strict_markers = true
 testpaths = ["packages/pipekit/tests", "packages/pipekit-ops/tests", "packages/pipekit-array/tests", "packages/pipekit-cycle/tests", "packages/pipekit-experiment/tests", "packages/pipekit-evaluate/tests", "packages/pipekit-train/tests", "packages/pipekit-jax/tests"]
-# Deselect slow / integration tests by default so the CI run is the fast
-# subset. Run the heavy ones explicitly: `pytest -m slow` / `-m integration`
-# (or override entirely with `-o addopts=`).
-addopts = "-q -m 'not slow and not integration'"
+addopts = "-q"
 markers = [
-    "slow: long-running test (e.g. MCMC/SVI convergence); deselected by default.",
-    "integration: end-to-end across a backend's real stack; deselected by default.",
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository; runs weekly",
 ]
+
+# What this repository's CI does differently from the rest of the stack; the
+# options are listed in .github/scripts/ci.py.
+[tool.geostack.ci]
+sync = ["--group", "dev", "--group", "train-extras", "--group", "experiment-extras"]
 
 [tool.coverage.run]
 source = [

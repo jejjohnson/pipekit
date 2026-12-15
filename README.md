@@ -271,7 +271,7 @@ With [uv](https://docs.astral.sh/uv/) installed:
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
 make install      # uv sync of every group but train-extras, plus the pre-commit hooks
-make test         # every package's tests
+make test         # every package's unit tests
 make lint         # ruff check on the whole repository
 make typecheck    # ty on every package
 make docs-serve   # build the docs site and serve it locally

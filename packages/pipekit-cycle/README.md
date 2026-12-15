@@ -374,7 +374,7 @@ The package is developed inside the workspace, so clone the repository and run t
 git clone https://github.com/jejjohnson/pipekit.git
 cd pipekit
 make install                                        # every dependency group and the pre-commit hooks
-uv run pytest -o addopts= packages/pipekit-cycle/tests   # this package's tests
+uv run pytest packages/pipekit-cycle/tests              # this package's tests
 make lint                                           # ruff check on the whole repo
 make typecheck                                      # ty check on every package
 make docs                                           # the MyST prose and the API reference, into public/
