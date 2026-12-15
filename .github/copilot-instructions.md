@@ -15,7 +15,7 @@ The packages are the core `pipekit-ops`, its six sister packages (`pipekit-array
 
 ```bash
 make install     # uv sync --all-groups except train-extras, then pre-commit hooks
-make test        # Run tests (uv run pytest -v)
+make test        # Run the unit tier (make test-docs, test-extended and test-all run the others)
 make lint        # Lint code (ruff check .)
 make format      # Format code (ruff format + ruff check --fix)
 make typecheck   # Type check (ty check on every package's src dir)
@@ -29,7 +29,7 @@ make docs-serve  # Serve docs locally
 
 ```bash
 # 1. Tests: zero failures required
-uv run pytest -v
+make test && make test-docs
 
 # 2. Lint: run on the ENTIRE repo (includes tests/ and scripts/)
 uv run --group lint ruff check .

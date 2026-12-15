@@ -16,6 +16,7 @@ pytest.importorskip("jax")
 TUTORIAL = Path(__file__).resolve().parents[3] / "docs/tutorials/pipekit-under-jit.md"
 
 
+@pytest.mark.docs
 def test_tutorial_code_blocks_run_top_to_bottom(monkeypatch):
     if not TUTORIAL.exists():
         pytest.skip("docs not available (installed package, not a checkout)")

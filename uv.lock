@@ -3808,7 +3808,7 @@ requires-dist = [
 
 [[package]]
 name = "pipekit-array"
-version = "0.3.4"
+version = "0.3.5"
 source = { editable = "packages/pipekit-array" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -3902,7 +3902,7 @@ provides-extras = ["cycle"]
 
 [[package]]
 name = "pipekit-experiment"
-version = "0.2.3"
+version = "0.2.4"
 source = { editable = "packages/pipekit-experiment" }
 dependencies = [
     { name = "pipekit-ops" },
@@ -3930,6 +3930,11 @@ wandb = [
     { name = "wandb" },
 ]
 
+[package.dev-dependencies]
+test = [
+    { name = "pipekit-array" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "dvc", marker = "extra == 'dvc'", specifier = ">=3.30" },
@@ -3943,6 +3948,9 @@ requires-dist = [
     { name = "wandb", marker = "extra == 'wandb'", specifier = ">=0.16" },
 ]
 provides-extras = ["mlflow", "wandb", "dvc", "hydra", "metaflow", "s3"]
+
+[package.metadata.requires-dev]
+test = [{ name = "pipekit-array", editable = "packages/pipekit-array" }]
 
 [[package]]
 name = "pipekit-jax"
@@ -3961,6 +3969,11 @@ array = [
     { name = "pipekit-array" },
 ]
 
+[package.dev-dependencies]
+test = [
+    { name = "pipekit-experiment" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "equinox", specifier = ">=0.11" },
@@ -3971,6 +3984,9 @@ requires-dist = [
     { name = "pipekit-ops", editable = "packages/pipekit-ops" },
 ]
 provides-extras = ["array"]
+
+[package.metadata.requires-dev]
+test = [{ name = "pipekit-experiment", editable = "packages/pipekit-experiment" }]
 
 [[package]]
 name = "pipekit-monorepo"
@@ -4079,7 +4095,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.31" }]
 
 [[package]]
 name = "pipekit-ops"
-version = "0.4.2"
+version = "0.4.3"
 source = { editable = "packages/pipekit-ops" }
 
 [[package]]
@@ -4134,6 +4150,11 @@ s3 = [
     { name = "zarr" },
 ]
 
+[package.dev-dependencies]
+test = [
+    { name = "pipekit-jax" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "blackjax", marker = "extra == 'blackjax'", specifier = ">=1.2" },
@@ -4163,6 +4184,9 @@ requires-dist = [
     { name = "zarr", marker = "extra == 's3'", specifier = ">=2.18" },
 ]
 provides-extras = ["equinox", "keras", "numpyro", "blackjax", "cycle", "experiment", "cache", "s3", "gcs"]
+
+[package.metadata.requires-dev]
+test = [{ name = "pipekit-jax", editable = "packages/pipekit-jax" }]
 
 [[package]]
 name = "platformdirs"

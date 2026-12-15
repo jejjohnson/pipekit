@@ -75,7 +75,7 @@ For multi-step tasks, state a brief plan:
 
 **All agents must** verify that every one of the following passes before creating a commit or reporting progress. No exceptions.
 
-1. **Tests**: `uv run pytest -q` (or `make test`) must have 0 failures.
+1. **Tests**: `make test` and `make test-docs` must have 0 failures.
 2. **Lint**: `uv run --group lint ruff check .` (or `make lint`) must report no issues.
 3. **Format**: `uv run --group lint ruff format --check .` must report no files to reformat.
 4. **Type checks**: `make typecheck` (or `uv run --group typecheck ty check packages/<pkg>/src/<pkg>` per package) must report no errors in changed files.
@@ -85,6 +85,33 @@ For multi-step tasks, state a brief plan:
 ## Development Environment
 
 **IMPORTANT**: Always use `uv run` when running Python tools or scripts (e.g., `pytest`, `python`, `ruff`, `ty`, `mkdocs`, `pre-commit`) so they run in the project environment. You do **not** need `uv run` for non-Python shell commands (e.g., `git`, `ls`, `cat`). Do NOT use the system Python directly.
+
+## Test tiers
+
+The tiers, their names and the workflows are the same in every repository of the stack; the rules are in geostack's [testing strategy](https://github.com/jejjohnson/geostack/blob/main/docs/design/testing_strategy.md).
+
+- **Unmarked (unit):** offline, deterministic, at most 5 s. The job summary lists every test over that, and CI fails one that takes over 10 s in a file the pull request changes. The margin is for slow runners and for compilation, which the first test to need a function pays for.
+- **`@pytest.mark.docs`:** reads a README, a docs page, a notebook or a skill card. A docs-only pull request runs only these, so CI fails an unmarked test that opens such a file.
+- **`@pytest.mark.slow`:** correct but over 5 s. Make it smaller first. For a parametrised test, mark only the expensive cases (`pytest.param(64, marks=pytest.mark.slow)`).
+- **`@pytest.mark.integration`:** an end-to-end workflow, or several stack libraries together.
+- **`@pytest.mark.validation`:** compares with a reference outside the repository: published numbers, data, another implementation.
+
+| Event | Tiers |
+|---|---|
+| Pull request | unit and docs, by what changed |
+| Pull request with the `ci:full` label | slow and integration too |
+| Push to main, or `gh workflow run ci.yml --ref <branch>` | unit, docs, slow, integration |
+| Weekly (`full-tests.yml`) | all, on the lowest and the newest Python |
+
+`.github/workflows/environments.yml` runs pipekit-array's unit tests without array-api-compat and on torch. A failure on main files an issue labelled `ci-failure`, and the next run that passes the same tests closes it. `uv run --script .github/scripts/ci.py plan origin/main` shows what a branch would run. What differs from other repositories goes in `[tool.geostack.ci]` in `pyproject.toml`; `ci.yml`, `full-tests.yml`, `stack-top.yml` and the `ci*.py` scripts are synced from pypackage_template and are never edited here.
+
+```bash
+make test            # the unit tier (no coverage)
+make test-docs       # the tests that read a README, a page or a notebook
+make test-extended   # the slow and integration tests (CI runs them after the merge)
+make test-all        # every tier
+uv run --script .github/scripts/ci.py run unit packages/pipekit-ops/tests -k name   # part of one tier
+```
 
 ## Pull Request Descriptions
 

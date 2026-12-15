@@ -63,6 +63,7 @@ def _lines(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.strip().splitlines())
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("page", PAGES)
 def test_page_blocks_run_and_print_what_the_page_says(
     page: str, monkeypatch: pytest.MonkeyPatch
