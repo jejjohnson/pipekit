@@ -130,3 +130,11 @@ def test_user_text_is_escaped() -> None:
     page = html(op)
     assert "<b>x</b>" not in page
     assert "&lt;b&gt;x&lt;/b&gt;" in page
+
+
+def test_a_root_container_shows_its_own_settings() -> None:
+    from pipekit_ops import Cache
+
+    page = html(Cache(Identity(), store="scratch"))
+    view = page.split('class="pk-view"', 1)[1]
+    assert "store" in view and "scratch" in view

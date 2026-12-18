@@ -123,7 +123,11 @@ def html(op: Any, input_signature: Any = None) -> str:
         f'<span class="pk-meta">· {_esc(" · ".join(meta))}</span>'
         f"{_doc(info)}</div>"
     )
-    body = _children(info) if info.children else _step(info)
+    if info.children:
+        # a root container's own settings (a Cache's store) come before its steps
+        body = _param_table(info) + _fitted_table(info) + _children(info)
+    else:
+        body = _step(info)
     foot = _foot(info)
     return (
         f'<div class="pk-root"><style>{STYLE}</style>'
