@@ -214,3 +214,28 @@ def test_carried_display_fields_reach_later_graph_nodes() -> None:
     assert last.in_sig.carrier == "GeoArray"
     assert last.out_sig.extras == {"crs": "EPSG:4326"}
     assert info.out_sig.carrier == "GeoArray"
+
+
+def _two_input_graph() -> Graph:
+    a, b = Input("a"), Input("b")
+    return Graph(inputs={"a": a, "b": b}, outputs={"y": Identity()(a)})
+
+
+def test_a_nested_multi_input_graph_gets_its_parents_by_input_name() -> None:
+    sig = Signature(dims=(("x", 4),))
+    a, b = Input("a"), Input("b")
+    inner = _two_input_graph()
+    outer = Graph(inputs={"a": a, "b": b}, outputs={"y": inner(a, b)})
+    info = inspect(outer, {"a": sig, "b": sig})
+    node = info.children[-1]
+    assert node.type == "Graph"
+    assert node.children[0].out_sig == sig  # inner input "a"
+
+
+def test_a_graph_inside_a_sequential_hands_on_a_dict() -> None:
+    sig = Signature(dims=(("x", 4),))
+    x = Input("x")
+    graph = Graph(inputs={"x": x}, outputs={"y": Identity()(x)})
+    info = inspect(Sequential([graph, Identity()]), sig)
+    assert info.children[1].in_sig is None
+    assert info.out_sig is None

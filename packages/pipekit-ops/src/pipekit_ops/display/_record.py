@@ -214,13 +214,31 @@ def _record(op: Operator, name: str, path: str, in_sig: Any) -> OpInfo:
         for key, child in op.named_children().items():
             child_info = _record(child, key, _join(path, key), sig)
             info.children.append(child_info)
-            sig = child_info.out_sig
+            # a Graph returns a dict of its outputs, not a carrier
+            sig = None if isinstance(child, Graph) else child_info.out_sig
         info.out_sig = sig
         return info
     for key, child in op.named_children().items():
-        info.children.append(_record(child, key, _join(path, key), in_sig))
+        info.children.append(_wrapped(child, key, _join(path, key), in_sig))
     info.out_sig = _output(op, in_sig)
     return info
+
+
+def _wrapped(child: Operator, key: str, path: str, in_sig: Any) -> OpInfo:
+    """The record of a child of a container other than `Sequential` or `Graph`.
+
+    Such a container may hand its child something other than its own input
+    (`ApplyAlong` passes a slice), so the child is read with the container's
+    input when that fits and with an unknown input when it does not. The
+    container's own `compute_output_signature` still raises for a real
+    mismatch.
+    """
+    try:
+        return _record(child, key, path, in_sig)
+    except Exception:
+        if in_sig is None:
+            raise
+        return _record(child, key, path, None)
 
 
 def _graph(graph: Graph, info: OpInfo, given: Any) -> None:
@@ -253,14 +271,22 @@ def _graph(graph: Graph, info: OpInfo, given: Any) -> None:
         # several inputs give a signature only when they agree (an elementwise
         # join), as in `Graph.output_signatures`
         agree = parents and all(p == parents[0] for p in parents)
-        child = _record(
-            node.operator, key, _join(info.path, key), parents[0] if agree else None
-        )
-        if not agree:
-            child.out_sig = None
+        op = node.operator
+        if isinstance(op, Graph):
+            # a nested graph takes its parents by its own input names
+            bound = dict(zip(op.inputs, parents, strict=False))
+            known = len(bound) == len(op.inputs) and None not in parents
+            child = _record(op, key, _join(info.path, key), bound if known else None)
+        else:
+            child = _record(
+                op, key, _join(info.path, key), parents[0] if agree else None
+            )
+            if not agree:
+                child.out_sig = None
         child.parents = [labels[id(p)] for p in node.parents]
         labels[id(node)] = key
-        flowing[id(node)] = child.out_sig
+        # a nested Graph hands on a dict of its outputs, not a carrier
+        flowing[id(node)] = None if isinstance(op, Graph) else child.out_sig
         info.children.append(child)
     info.outputs = {name: labels[id(node)] for name, node in graph.outputs.items()}
     if len(graph.inputs) == 1:
