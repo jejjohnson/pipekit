@@ -148,6 +148,7 @@ class Graph(Operator):
                 "A stateful Graph cannot declare an input named 'state': "
                 "`state=` is how its carry state is passed. Rename the input."
             )
+        self.named_children()  # raises on two nodes' operators with one name
 
     @property
     def _is_stateful(self) -> bool:  # type: ignore[override]
@@ -166,6 +167,19 @@ class Graph(Operator):
             if node.operator is not None:
                 found.setdefault(id(node.operator), node.operator)
         return tuple(found.values())
+
+    def __getitem__(self, name: str) -> Operator:
+        """The operator named ``name`` (see `Operator.named_children`).
+
+        Raises:
+            KeyError: No operator of the graph has that name.
+        """
+        named = self.named_children()
+        if name not in named:
+            raise KeyError(
+                f"Graph has no operator named {name!r}; it has {list(named)}."
+            )
+        return named[name]
 
     def _topological_sort(self) -> list[Node]:
         """Return the topological ordering of non-input `Node`s.
