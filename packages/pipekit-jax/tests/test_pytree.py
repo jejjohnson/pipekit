@@ -107,6 +107,18 @@ def test_sequential_round_trip_keeps_the_step_names():
     ]
 
 
+def test_round_trips_keep_the_containers_own_names():
+    inner = Sequential([Scale(jnp.asarray(2.0))], name="preprocess")
+    pipe = Sequential([inner, Scale(jnp.asarray(1.0))])
+    rebuilt = jax.tree.map(lambda leaf: leaf * 1.0, pipe)
+    assert rebuilt["preprocess"].name == "preprocess"
+    x = Input("x")
+    graph = Graph(inputs={"x": x}, outputs={"y": inner(x)}, name="retrieval")
+    back = jax.tree.map(lambda leaf: leaf * 1.0, graph)
+    assert back.name == "retrieval"
+    assert back["preprocess"].name == "preprocess"
+
+
 def test_structure_is_stable_across_tree_map():
     for container in (_diamond(), Sequential([Scale(jnp.asarray(1.0))])):
         mapped = jax.tree.map(lambda leaf: leaf + 1.0, container)

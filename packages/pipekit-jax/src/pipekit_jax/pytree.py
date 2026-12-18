@@ -63,18 +63,43 @@ from pipekit_jax.model_op import JaxModelOp
 # ---------------------------------------------------------------------
 
 
-def _sequential_flatten(seq: Sequential) -> tuple[list[Any], tuple[str | None, ...]]:
-    # the step names ride in the static aux data, so a rebuilt tree keeps them
-    return list(seq.operators), tuple(seq.step_keys())
+#: an operator's display name and its explicit name (``name=``), each or None
+_Names = tuple[str | None, str | None]
 
 
-def _sequential_unflatten(keys: tuple[str | None, ...], operators: Any) -> Sequential:
+def _names(op: Any) -> _Names:
+    """The naming an operator carries outside its config, for the aux data."""
+    held = op.__dict__
+    return held.get("_display_name"), held.get("_explicit_name")
+
+
+def _restore(op: Any, names: _Names) -> None:
+    """Put back what `_names` read on an operator rebuilt without ``__init__``."""
+    display, explicit = names
+    if display is not None:
+        op.__dict__["_display_name"] = display
+    if explicit is not None:
+        op.__dict__["_explicit_name"] = explicit
+
+
+def _sequential_flatten(
+    seq: Sequential,
+) -> tuple[list[Any], tuple[tuple[str | None, ...], _Names]]:
+    # the names ride in the static aux data, so a rebuilt tree keeps them
+    return list(seq.operators), (tuple(seq.step_keys()), _names(seq))
+
+
+def _sequential_unflatten(
+    aux: tuple[tuple[str | None, ...], _Names], operators: Any
+) -> Sequential:
     # Bypass ``Sequential.__init__``: JAX rebuilds trees with placeholder
     # leaves (``None`` from ``eqx.partition``, sentinels in ``vmap`` axis
     # specs), which the constructor's ``require_operator`` check rejects.
+    keys, names = aux
     new = object.__new__(Sequential)
     new.operators = list(operators)
     new._keys = list(keys)
+    _restore(new, names)
     return new
 
 
@@ -99,6 +124,7 @@ class _GraphTopology(NamedTuple):
     inputs: tuple[str, ...]
     parents: tuple[tuple[_Ref, ...], ...]  # per node, in topological order
     outputs: tuple[tuple[str, _Ref], ...]
+    names: _Names = (None, None)
 
 
 def _graph_flatten(graph: Graph) -> tuple[list[Any], _GraphTopology]:
@@ -114,6 +140,7 @@ def _graph_flatten(graph: Graph) -> tuple[list[Any], _GraphTopology]:
         inputs=tuple(graph.inputs),
         parents=tuple(tuple(ref(p) for p in node.parents) for node in graph._order),
         outputs=tuple((name, ref(node)) for name, node in graph.outputs.items()),
+        names=_names(graph),
     )
     return [node.operator for node in graph._order], topology
 
@@ -132,6 +159,7 @@ def _graph_unflatten(topology: _GraphTopology, operators: Any) -> Graph:
     new.inputs = inputs
     new.outputs = {name: resolve(r) for name, r in topology.outputs}
     new._order = nodes
+    _restore(new, topology.names)
     return new
 
 
