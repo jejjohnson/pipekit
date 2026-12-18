@@ -33,6 +33,7 @@ from pipekit_ops.core._lifecycle import (
 from pipekit_ops.core._operator import (
     Carrier,
     ConfigMixin,
+    FittedAttr,
     Operator,
     nested_config,
     record_moves,
@@ -61,6 +62,7 @@ __all__ = [
     "CarryState",
     "ConfigMixin",
     "FittableTransformer",
+    "FittedAttr",
     "Graph",
     "Input",
     "Node",
