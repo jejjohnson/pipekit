@@ -499,12 +499,19 @@ class Operator(ConfigMixin):
     def is_fitted(self) -> bool | None:
         """Whether the operator has learned its state; ``None`` if it learns none.
 
-        An operator with a ``fit`` method is fitted once `fitted_state` is
-        not empty. A container without one of its own is fitted when every
-        child that fits is, and ``None`` when no child fits.
+        An operator with a ``fit`` method is fitted once one of its public
+        trailing-underscore attributes holds something other than ``None``,
+        as scikit-learn's ``check_is_fitted`` reads it, so learned state that
+        is not an array (a wrapped estimator) counts too. A container
+        without a ``fit`` of its own is fitted when every child that fits
+        is, and ``None`` when no child fits.
         """
         if callable(getattr(self, "fit", None)):
-            return bool(self.fitted_state())
+            return bool(self.fitted_state()) or any(
+                value is not None
+                for attr, value in getattr(self, "__dict__", {}).items()
+                if not attr.startswith("_") and attr.endswith("_")
+            )
         found = [child.is_fitted for child in self.children()]
         known = [status for status in found if status is not None]
         return all(known) if known else None

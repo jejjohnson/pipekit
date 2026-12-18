@@ -109,3 +109,26 @@ def test_a_traced_jax_attribute_reports_its_shape() -> None:
 
     jax.jit(learn)(jnp.ones((5, 3), dtype=jnp.float32))
     assert seen == [FittedAttr((3,), "float32", 12)]
+
+
+class Wrapper(Operator):
+    """Learns a wrapped object, not an array, like the sklearn `Estimator`."""
+
+    def __init__(self) -> None:
+        self.estimator_: object = None
+
+    def fit(self, x: np.ndarray) -> Wrapper:
+        self.estimator_ = object()
+        return self
+
+    def _apply(self, x: np.ndarray) -> np.ndarray:
+        return x
+
+
+def test_learned_state_that_is_not_an_array_still_counts_as_fitted() -> None:
+    op = Wrapper()
+    assert op.is_fitted is False  # set to None in the constructor
+    op.fit(np.zeros(2))
+    assert op.fitted_state() == {}  # nothing with a shape to report
+    assert op.is_fitted is True
+    assert Sequential([op, Standardise().fit(np.ones((4, 2)))]).is_fitted is True

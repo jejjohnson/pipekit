@@ -194,3 +194,10 @@ def test_mask_drops_land_then_gappy_samples() -> None:
     np.testing.assert_allclose(_table(out)[valid], want, rtol=1e-10, atol=1e-12)
     back = op.inverse_transform(out)
     assert np.isnan(back.data[1]).all() and np.isnan(back.data[:, 2, 3]).all()
+
+
+def test_is_fitted_after_fit_with_the_default_nan_policy() -> None:
+    op = Estimator(PCA(2), sample_dims=("y", "x"), feature_dim="component")
+    assert op.is_fitted is False
+    op.fit(_scene())
+    assert op.is_fitted is True
