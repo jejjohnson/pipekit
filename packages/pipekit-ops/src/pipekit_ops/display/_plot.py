@@ -29,7 +29,6 @@ from pipekit_ops.display._summary import _DTYPES, _changes, _count, _grid, width
 __all__ = ["plot"]
 
 _FORMATS = ("svg", "mermaid", "dot")
-_CONTAINERS = {"Sequential", "Graph"}
 
 
 def plot(
@@ -115,8 +114,10 @@ def _diagram(info: OpInfo, expand: bool) -> Diagram:
     diagram = Diagram(title=f"{info.name} ({info.type})")
     if info.type == "Graph":
         _add_graph(diagram, info, None, [], expand)
-    elif info.type in _CONTAINERS or info.children:
+    elif info.type == "Sequential":
         _add_chain(diagram, info, None, [], expand)
+    elif info.children:
+        _add_parallel(diagram, info, None, [], expand)
     else:
         _add_box(diagram, info, None)
     diagram.edges = list(dict.fromkeys(diagram.edges))
@@ -128,18 +129,20 @@ def _add(
 ) -> list[str]:
     """Add ``info`` fed by ``feeds``; return the boxes its output leaves."""
     if expand and info.children and info.type != "Input":
-        cid = _id(info.path, "c")
+        cid = _id(diagram, info.path, "c")
         diagram.clusters[cid] = Cluster(cid, info.name, info.type, cluster)
         if info.type == "Graph":
             return _add_graph(diagram, info, cid, feeds, expand)
-        return _add_chain(diagram, info, cid, feeds, expand)
+        if info.type == "Sequential":
+            return _add_chain(diagram, info, cid, feeds, expand)
+        return _add_parallel(diagram, info, cid, feeds, expand)
     box = _add_box(diagram, info, cluster)
     diagram.edges.extend((source, box) for source in feeds)
     return [box]
 
 
 def _add_box(diagram: Diagram, info: OpInfo, cluster: str | None) -> str:
-    box = _id(info.path or info.name, "n")
+    box = _id(diagram, info.path or info.name, "n")
     lines = []
     if info.type != "Input":
         lines.append(f"in   {_sig(info.in_sig)}")
@@ -158,6 +161,17 @@ def _add_box(diagram: Diagram, info: OpInfo, cluster: str | None) -> str:
         cluster,
     )
     return box
+
+
+def _add_parallel(
+    diagram: Diagram, info: OpInfo, cluster: str | None, feeds: list[str], expand: bool
+) -> list[str]:
+    """A container other than `Sequential` or `Graph` (a `Fanout`, a `Cache`):
+    each child takes the same input, side by side, and none feeds another."""
+    leaves: list[str] = []
+    for child in info.children:
+        leaves.extend(_add(diagram, child, cluster, feeds, expand))
+    return leaves
 
 
 def _add_chain(
@@ -186,7 +200,9 @@ def _add_graph(
     ends = [box for name in info.outputs.values() for box in leaves.get(name, [])]
     if cluster is None:
         for out_name, source in info.outputs.items():
-            box = _id(f"{info.path}.{out_name}" if info.path else out_name, "o")
+            box = _id(
+                diagram, f"{info.path}.{out_name}" if info.path else out_name, "o"
+            )
             out_sig = next(
                 (
                     c.out_sig
@@ -203,9 +219,19 @@ def _add_graph(
     return list(dict.fromkeys(ends))
 
 
-def _id(path: str, prefix: str) -> str:
-    """A node id that Mermaid, DOT and SVG all accept."""
-    return prefix + "_" + "".join(c if c.isalnum() else "_" for c in path)
+def _id(diagram: Diagram, path: str, prefix: str) -> str:
+    """A node id that Mermaid, DOT and SVG all accept, unique in ``diagram``.
+
+    Paths that differ only in punctuation (``a-b`` and ``a_b``) get a
+    numbered suffix rather than one id.
+    """
+    base = prefix + "_" + "".join(c if c.isalnum() else "_" for c in path)
+    taken = diagram.boxes.keys() | diagram.clusters.keys()
+    found, n = base, 1
+    while found in taken:
+        n += 1
+        found = f"{base}_{n}"
+    return found
 
 
 def _sig(sig: Any) -> str:

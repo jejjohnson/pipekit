@@ -165,3 +165,21 @@ def test_a_graph_inside_a_sequential_opens_into_a_cluster() -> None:
     assert ("n_inner_identity", "n_last") in diagram.edges
     assert _crossings(layout(diagram).edges) == 0
     _check_mermaid(pk.plot(pipe, to="mermaid", expand_nested=True))
+
+
+def test_names_that_differ_only_in_punctuation_get_their_own_boxes() -> None:
+    pipe = pk.Sequential({"a-b": pk.Identity(), "a_b": pk.Identity()})
+    diagram = _diagram(inspect(pipe), False)
+    assert len(diagram.boxes) == 2
+    ((source, target),) = diagram.edges
+    assert source != target
+    pk.plot(pipe)  # lays out
+    _check_mermaid(pk.plot(pipe, to="mermaid"))
+
+
+def test_a_fanout_draws_its_branches_side_by_side() -> None:
+    fan = pk.Fanout({"left": pk.Identity(), "right": pk.Identity()})
+    assert _diagram(inspect(fan), False).edges == []
+    pipe = pk.Sequential({"first": pk.Identity(), "fan": fan})
+    diagram = _diagram(inspect(pipe), True)
+    assert set(diagram.edges) == {("n_first", "n_fan_left"), ("n_first", "n_fan_right")}
