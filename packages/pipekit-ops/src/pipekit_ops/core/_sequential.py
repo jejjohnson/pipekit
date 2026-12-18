@@ -256,10 +256,19 @@ class Sequential(Operator):
         return Sequential._joined(self, other)
 
     def __repr__(self) -> str:
+        """``Sequential([...])``, or ``Sequential({key: step})`` for named steps."""
+        tail = ""
+        explicit = self.__dict__.get("_explicit_name")
+        if explicit is not None:
+            tail = f", name={explicit!r}"
         if not self.operators:
-            return "Sequential([])"
+            return f"Sequential([]{tail})"
+        if any(key is not None for key in self.step_keys()):
+            named = self.named_children().items()
+            inner = ", ".join(f"{key!r}: {op!r}" for key, op in named)
+            return f"Sequential({{{inner}}}{tail})"
         inner = ", ".join(repr(op) for op in self.operators)
-        return f"Sequential([{inner}])"
+        return f"Sequential([{inner}]{tail})"
 
     def __len__(self) -> int:
         return len(self.operators)

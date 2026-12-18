@@ -76,6 +76,12 @@ STATE_RECORDS: ContextVar[list[tuple[dict[str, Any], Operator]] | None] = Contex
 #: (``"summary"``): core comes before display, so it cannot import them.
 PRINTERS: dict[str, Callable[..., Any]] = {}
 
+#: How operators print; `pipekit_ops.set_display` changes it.
+#: ``changed_only``: a repr shows only the settings that differ from their
+#: defaults, as scikit-learn's ``print_changed_only`` does.
+#: ``style``: ``"html"`` lets a notebook draw `_repr_html_`, ``"text"`` not.
+DISPLAY: dict[str, Any] = {"changed_only": True, "style": "html"}
+
 
 class _Missing:
     """The type of `_MISSING`; a copy unpickles to the same object."""
@@ -655,8 +661,47 @@ class Operator(ConfigMixin):
         return cls(**config)
 
     def __repr__(self) -> str:
-        params = ", ".join(f"{k}={v!r}" for k, v in self.get_config().items())
-        return f"{type(self).__name__}({params})"
+        """``Type(setting=value, …)``, which ``eval`` turns back into the operator.
+
+        By default only the settings that differ from the constructor's
+        defaults are shown (``MatchedFilter()``, not every default), and a
+        nested operator prints as its own repr; ``pipekit_ops.set_display(
+        changed_only=False)`` shows every config value, as before 0.5. An
+        explicit ``name=`` comes last.
+        """
+        config = self.get_config()
+        if DISPLAY["changed_only"]:
+            changed = changed_settings(self, config)
+            config = {
+                # a nested operator prints as itself, not as its state record
+                k: getattr(self, k) if _holds_operator(getattr(self, k, None)) else v
+                for k, v in config.items()
+                if k in changed
+            }
+        params = [f"{k}={v!r}" for k, v in config.items()]
+        explicit = self.__dict__.get("_explicit_name")
+        if explicit is not None:
+            params.append(f"name={explicit!r}")
+        return f"{type(self).__name__}({', '.join(params)})"
+
+    def _repr_pretty_(self, printer: Any, cycle: bool) -> None:
+        """IPython's form: nested pipelines across lines, as PyTorch prints them."""
+        printer.text(PRINTERS["pretty"](self) if "pretty" in PRINTERS else repr(self))
+
+    def card(self) -> str:
+        """Every parameter of this operator, and of every operator inside it.
+
+        One line per parameter with its type, value and whether it was set
+        or left at its default (and its docstring description), then the
+        backends, the docs link and the fitted attributes with their shapes.
+        Unlike the repr, nothing is left out.
+
+        Example:
+            >>> from pipekit_ops import Identity
+            >>> print(Identity(name="skip").card().splitlines()[0])
+            skip (Identity)  pipekit_ops
+        """
+        return PRINTERS["card"](self)
 
     def __or__(self, other: Operator) -> Sequential:
         """``op1 | op2`` returns ``Sequential([op1, op2])``, flattening on the right.
@@ -1004,6 +1049,58 @@ class FittedAttr:
         if size is not None and isinstance(itemsize, int):
             return cls(dims, str(dtype), size * itemsize)
         return described
+
+
+def _holds_operator(value: Any) -> bool:
+    """Whether ``value`` is an operator, or a list, tuple or dict holding one."""
+    if isinstance(value, Operator):
+        return True
+    if isinstance(value, list | tuple):
+        return any(isinstance(item, Operator) for item in value)
+    if isinstance(value, dict):
+        return any(isinstance(item, Operator) for item in value.values())
+    return False
+
+
+def changed_settings(op: Operator, config: dict[str, Any]) -> set[str]:
+    """The keys of ``config`` whose values differ from ``op``'s constructor defaults.
+
+    A key the constructor gives no default for (or that is no constructor
+    parameter at all, in a hand-written `get_config`) counts as changed.
+    """
+    try:
+        params = inspect.signature(type(op).__init__).parameters
+    except (TypeError, ValueError):
+        return set(config)
+    changed: set[str] = set()
+    for key, value in config.items():
+        param = params.get(key)
+        empty = inspect.Parameter.empty
+        default = empty if param is None else param.default
+        if default is empty or not same_value(value, default):
+            changed.add(key)
+    return changed
+
+
+def same_value(value: Any, default: Any) -> bool:
+    """Whether a config value equals a default; a list and a tuple agree.
+
+    Examples:
+        >>> same_value([1, 2], (1, 2)), same_value(0.5, 1.0)
+        (True, False)
+    """
+    if isinstance(value, list | tuple) and isinstance(default, list | tuple):
+        return len(value) == len(default) and all(
+            same_value(a, b) for a, b in zip(value, default, strict=True)
+        )
+    if type(value) is not type(default) and not (
+        isinstance(value, int | float) and isinstance(default, int | float)
+    ):
+        return False
+    try:
+        return bool(value == default)
+    except Exception:  # an array compares elementwise
+        return value is default
 
 
 def snake_case(name: str) -> str:
