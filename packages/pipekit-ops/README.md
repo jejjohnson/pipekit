@@ -78,7 +78,7 @@ The package is eight areas, each with one job. An area imports only from the are
 | `operators` | wraps an operator, or is one ready-made | another operator | `Retry`, `Cache`, `Filter`, `Get` |
 | `execution` | runs an operator over many items | $`[o(x_1), \ldots, o(x_N)]`$ | `Map`, `Prefetch`, `Fold` |
 | `observe` | looks without changing anything | the carrier, unchanged | `Tap`, `Log`, `jit_report` |
-| `display` | prints an operator tree | one `OpInfo` record for every printer | `inspect` |
+| `display` | prints an operator tree | one `OpInfo` record for every printer | `inspect`, `summary`, `plot` |
 | `testing` | checks an operator's round trip | a passing test | `assert_round_trip` |
 
 Here $`x_1, \ldots, x_N`$ are $`N`$ items of one carrier type. The hash in the `saving` row is what makes a pipeline something you can name,

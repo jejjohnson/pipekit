@@ -92,6 +92,7 @@ from pipekit_ops.display import (
     OpInfo,
     ParamInfo,
     inspect,
+    plot,
     set_display,
     summary,
 )
@@ -322,6 +323,7 @@ __all__ = [
     "opened",
     "pipe",
     "pipeline_hash",
+    "plot",
     "register",
     "register_adapter",
     "register_lazy_adapter",

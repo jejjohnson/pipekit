@@ -4,7 +4,8 @@
 returns an `OpInfo` record (with `ParamInfo` for each parameter) that every
 printer reads. `summary` draws it as a Keras-style box table (what
 `Operator.summary` prints), `pretty` as the nested text IPython shows, and
-`card` lists every parameter, and `html` draws the notebook view;
+`card` lists every parameter, `html` draws the notebook view, and `plot`
+draws a diagram (SVG, Mermaid or DOT);
 `set_display` switches the repr between changed-only (the default) and every
 setting, and the notebook between the HTML view and text.
 """
@@ -17,6 +18,7 @@ from pipekit_ops.display._html import (
     chip,
     html,
 )
+from pipekit_ops.display._plot import plot
 from pipekit_ops.display._record import (
     OpInfo,
     ParamInfo,
@@ -47,6 +49,7 @@ __all__ = [
     "chip",
     "html",
     "inspect",
+    "plot",
     "pretty",
     "set_display",
     "summary",

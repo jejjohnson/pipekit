@@ -154,6 +154,11 @@ In Jupyter a pipeline renders as nested boxes you can open and close, with
 its signature chips, its set parameters highlighted and copy buttons on the
 values; where the notebook strips styles, the text summary shows instead.
 `pk.set_display(style="text")` turns the HTML view off.
+`pk.plot(op, signature)` draws the pipeline as a diagram, a box per step with
+its in and out signatures and arrows that follow the wiring: an SVG by
+default, or `to="mermaid"` for text that mkdocs and GitHub render, or
+`to="dot"` for Graphviz. `expand_nested=True` opens each nested container
+into a dashed cluster.
 
 ### `Graph`, `Input` and `Node`
 
