@@ -4,13 +4,19 @@
 returns an `OpInfo` record (with `ParamInfo` for each parameter) that every
 printer reads. `summary` draws it as a Keras-style box table (what
 `Operator.summary` prints), `pretty` as the nested text IPython shows, and
-`card` lists every parameter; `set_display` switches the repr between
-changed-only (the default) and every setting.
+`card` lists every parameter, and `html` draws the notebook view;
+`set_display` switches the repr between changed-only (the default) and every
+setting, and the notebook between the HTML view and text.
 """
 
 from __future__ import annotations
 
 from pipekit_ops.core._operator import PRINTERS
+from pipekit_ops.display._html import (
+    STYLE,
+    chip,
+    html,
+)
 from pipekit_ops.display._record import (
     OpInfo,
     ParamInfo,
@@ -30,12 +36,16 @@ from pipekit_ops.display._text import (
 PRINTERS["summary"] = summary
 PRINTERS["pretty"] = pretty
 PRINTERS["card"] = card
+PRINTERS["html"] = html
 
 __all__ = [
     "COLUMNS",
+    "STYLE",
     "OpInfo",
     "ParamInfo",
     "card",
+    "chip",
+    "html",
     "inspect",
     "pretty",
     "set_display",
