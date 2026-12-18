@@ -19,7 +19,16 @@ from pipekit_ops.testing import public_operators
 
 ROOT = Path(pipekit_ops.__file__).parent
 #: an area imports only from the ones before it; ``testing`` from all of them
-AREAS = ("carriers", "core", "saving", "operators", "execution", "observe", "testing")
+AREAS = (
+    "carriers",
+    "core",
+    "saving",
+    "operators",
+    "execution",
+    "observe",
+    "display",
+    "testing",
+)
 #: the module a state was saved under before the areas
 FORMER = {
     "Branch": "control",
