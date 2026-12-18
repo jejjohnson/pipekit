@@ -256,16 +256,25 @@ class Sequential(Operator):
         return Sequential._joined(self, other)
 
     def __repr__(self) -> str:
-        """``Sequential([...])``, or ``Sequential({key: step})`` for named steps."""
+        """``Sequential([...])``, or ``Sequential({name: step})`` when steps are named.
+
+        Named steps print under their names, each without its own
+        ``name=``, so a shared named step held twice still rebuilds.
+        """
+        return self._repr(named=True)
+
+    def _repr(self, *, named: bool) -> str:
         tail = ""
         explicit = self.__dict__.get("_explicit_name")
-        if explicit is not None:
+        if explicit is not None and named:
             tail = f", name={explicit!r}"
         if not self.operators:
             return f"Sequential([]{tail})"
-        if any(key is not None for key in self.step_keys()):
-            named = self.named_children().items()
-            inner = ", ".join(f"{key!r}: {op!r}" for key, op in named)
+        keyed = any(key is not None for key in self.step_keys())
+        if keyed or any("_explicit_name" in op.__dict__ for op in self.operators):
+            steps = self.named_children().items()
+            # each key names its step, so the step's own name= is left out
+            inner = ", ".join(f"{key!r}: {op._repr(named=False)}" for key, op in steps)
             return f"Sequential({{{inner}}}{tail})"
         inner = ", ".join(repr(op) for op in self.operators)
         return f"Sequential([{inner}]{tail})"

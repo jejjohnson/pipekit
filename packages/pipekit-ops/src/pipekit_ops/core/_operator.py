@@ -669,6 +669,14 @@ class Operator(ConfigMixin):
         changed_only=False)`` shows every config value, as before 0.5. An
         explicit ``name=`` comes last.
         """
+        return self._repr(named=True)
+
+    def _repr(self, *, named: bool) -> str:
+        """The repr, with the explicit ``name=`` only when ``named``.
+
+        A step printed under a dict key leaves its name out: the key names
+        it, and two keys for one shared named step then rebuild.
+        """
         config = self.get_config()
         if DISPLAY["changed_only"]:
             changed = changed_settings(self, config)
@@ -680,7 +688,7 @@ class Operator(ConfigMixin):
             }
         params = [f"{k}={v!r}" for k, v in config.items()]
         explicit = self.__dict__.get("_explicit_name")
-        if explicit is not None:
+        if explicit is not None and named:
             params.append(f"name={explicit!r}")
         return f"{type(self).__name__}({', '.join(params)})"
 

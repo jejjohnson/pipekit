@@ -157,3 +157,15 @@ def test_card_of_a_pipeline_lists_every_operator_by_path() -> None:
     assert "  res  float | None  = 60.0          set  " in text
     assert text.count("(") >= 7
     assert "  fitted  not yet" in MatchedFilter().card()
+
+
+def test_a_shared_named_step_prints_a_repr_that_rebuilds() -> None:
+    from pipekit_ops import Identity, Sequential
+
+    shared = Identity(name="same")
+    for pipe in (Sequential({"a": shared, "b": shared}), Sequential([shared, shared])):
+        text = repr(pipe)
+        rebuilt = eval(text, {"Identity": Identity, "Sequential": Sequential})
+        assert list(rebuilt.named_children()) == list(pipe.named_children())
+    joined = shared | shared
+    assert list(eval(repr(joined)).named_children()) == ["same", "same_1"]
