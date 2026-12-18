@@ -254,8 +254,14 @@ class Operator(ConfigMixin):
         for people: it is not part of `get_config`, so it changes neither
         the saved state nor `pipeline_hash`.
         """
-        own = self.__dict__.get("_display_name")
-        return snake_case(type(self).__name__) if own is None else own
+        held = self.__dict__
+        if "_display_name" in held:
+            return held["_display_name"]
+        if "name" in held:
+            # pickled before ``name`` was a property: a setting of its own
+            # (`AssertHasAttribute`, `Tap`) sits in the instance dict
+            return held["name"]
+        return snake_case(type(self).__name__)
 
     @name.setter
     def name(self, value: str) -> None:

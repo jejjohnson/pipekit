@@ -197,3 +197,18 @@ def test_a_sequential_rebuilt_without_its_constructor_has_no_keys() -> None:
     assert bare.step_keys() == [None, None]
     assert list(bare.named_children()) == ["rescale", "rescale_1"]
     assert len(bare[1:]) == 1
+
+
+def test_an_operator_pickled_before_names_keeps_its_own_name_setting() -> None:
+    from pipekit_ops import AssertHasAttribute
+
+    op = AssertHasAttribute("real")
+    # what an instance pickled before ``name`` was a property holds
+    old = object.__new__(AssertHasAttribute)
+    old.__dict__.update(
+        {k: v for k, v in op.__dict__.items() if k != "_display_name"}, name="real"
+    )
+    back = pickle.loads(pickle.dumps(old))
+    assert back.name == "real"
+    assert back.get_config() == op.get_config()
+    back(1.0 + 2.0j)  # has .real: passes
