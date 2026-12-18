@@ -83,7 +83,9 @@ def test_dim_helpers_keep_the_display_fields() -> None:
     assert dropped.labels == {}
     resized = sig.replace_dims({"band": 1})
     assert resized.labels == {}  # three labels no longer fit one band
-    assert sig.replace_dims({"y": 8}).labels == sig.labels
+    assert sig.replace_dims({"y": 8}).labels == sig.labels  # band untouched
+    # a selection that keeps the length may still reorder: labels go
+    assert sig.replace_dims({"band": 3}).labels == {}
 
 
 def test_labels_must_name_dims_it_has() -> None:

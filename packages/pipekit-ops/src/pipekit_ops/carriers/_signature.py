@@ -99,6 +99,9 @@ class Signature:
     def replace_dims(self, sizes: dict[str, int | None]) -> Signature:
         """Return a new `Signature` with the listed dim sizes overridden.
 
+        The labels of a listed dim are dropped, since the selection that
+        changed it may also have reordered it.
+
         Raises:
             KeyError: if a name in ``sizes`` isn't present.
         """
@@ -107,10 +110,10 @@ class Signature:
         if missing:
             raise KeyError(f"replace_dims: unknown dim(s) {sorted(missing)}.")
         new = tuple((n, sizes.get(n, s)) for n, s in self.dims)
-        # labels no longer fit a dim whose size changed
-        labels = {
-            n: v for n, v in self.labels.items() if n not in sizes or sizes[n] == len(v)
-        }
+        # a listed dim was selected, resized or reordered, so its labels may
+        # no longer line up (a reversed slice keeps the length); drop them,
+        # and an operator that knows the new labels sets them itself
+        labels = {n: v for n, v in self.labels.items() if n not in sizes}
         return replace(self, dims=new, labels=labels)
 
     def matches(self, pattern: str) -> bool:
