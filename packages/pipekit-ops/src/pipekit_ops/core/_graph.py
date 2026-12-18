@@ -33,7 +33,7 @@ from __future__ import annotations
 from typing import Any, Self
 
 from pipekit_ops.carriers._adapters import signature_of
-from pipekit_ops.core._operator import _MISSING, Carrier, Operator
+from pipekit_ops.core._operator import _MISSING, Carrier, Operator, unique_names
 
 
 class Node:
@@ -148,7 +148,8 @@ class Graph(Operator):
                 "A stateful Graph cannot declare an input named 'state': "
                 "`state=` is how its carry state is passed. Rename the input."
             )
-        self.named_children()  # raises on two nodes' operators with one name
+        # two operators given one name raise here, when the graph is built
+        unique_names(((None, op) for op in self.children()), strict=True)
 
     @property
     def _is_stateful(self) -> bool:  # type: ignore[override]

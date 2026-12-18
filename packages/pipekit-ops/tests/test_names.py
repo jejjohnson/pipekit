@@ -212,3 +212,8 @@ def test_an_operator_pickled_before_names_keeps_its_own_name_setting() -> None:
     assert back.name == "real"
     assert back.get_config() == op.get_config()
     back(1.0 + 2.0j)  # has .real: passes
+
+
+def test_a_generic_container_suffixes_two_children_given_one_name() -> None:
+    guarded = Try(Rescale(name="a"), MatchedFilter(name="a"), on=(KeyError,))
+    assert list(guarded.named_children()) == ["a", "a_1"]

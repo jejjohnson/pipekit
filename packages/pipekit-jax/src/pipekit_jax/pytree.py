@@ -168,15 +168,16 @@ def _graph_unflatten(topology: _GraphTopology, operators: Any) -> Graph:
 # ---------------------------------------------------------------------
 
 
-def _model_op_flatten(op: JaxModelOp) -> tuple[list[Any], None]:
-    return [op.module], None
+def _model_op_flatten(op: JaxModelOp) -> tuple[list[Any], _Names]:
+    return [op.module], _names(op)
 
 
-def _model_op_unflatten(_: None, children: Any) -> JaxModelOp:
+def _model_op_unflatten(names: _Names, children: Any) -> JaxModelOp:
     # Bypass __init__: its isinstance(module, eqx.Module) check would
     # reject the placeholder leaves JAX passes during transformations.
     new = object.__new__(JaxModelOp)
     new.module = children[0]
+    _restore(new, names)
     return new
 
 

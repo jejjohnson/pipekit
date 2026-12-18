@@ -95,7 +95,8 @@ class Sequential(Operator):
                 )
         self.operators = steps
         self._keys = keys
-        self.named_children()  # raises on two steps with the same name
+        # two steps given one name raise here, when the pipeline is built
+        unique_names(zip(keys, steps, strict=True), strict=True)
 
     @classmethod
     def _joined(cls, *parts: Operator) -> Sequential:
@@ -119,7 +120,7 @@ class Sequential(Operator):
         """A `Sequential` of ``steps``, each held under its key (or none)."""
         joined = cls(steps)
         joined._keys = list(keys)
-        joined.named_children()
+        unique_names(zip(keys, steps, strict=True), strict=True)
         return joined
 
     def children(self) -> tuple[Operator, ...]:

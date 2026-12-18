@@ -119,6 +119,16 @@ def test_round_trips_keep_the_containers_own_names():
     assert back["preprocess"].name == "preprocess"
 
 
+def test_a_shared_named_step_rebuilt_as_two_copies_keeps_its_lookup_names():
+    shared = Sequential([Scale(jnp.asarray(2.0))], name="shared")
+    pipe = Sequential([shared, shared])
+    assert list(pipe.named_children()) == ["shared", "shared_1"]
+    rebuilt = jax.tree.map(lambda leaf: leaf * 1.0, pipe)
+    assert rebuilt[0] is not rebuilt[1]  # the pytree does not keep sharing
+    assert list(rebuilt.named_children()) == ["shared", "shared_1"]
+    assert rebuilt["shared_1"] is rebuilt[1]
+
+
 def test_structure_is_stable_across_tree_map():
     for container in (_diamond(), Sequential([Scale(jnp.asarray(1.0))])):
         mapped = jax.tree.map(lambda leaf: leaf + 1.0, container)

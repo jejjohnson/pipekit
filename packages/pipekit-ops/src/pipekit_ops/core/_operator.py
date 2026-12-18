@@ -279,10 +279,8 @@ class Operator(ConfigMixin):
         attribute it is held under (a `Sequential` built from a dict
         names its steps), else the snake_case of its class. Names that
         were not given are made unique among siblings with a suffix
-        (``rescale``, ``rescale_1``), as Keras does.
-
-        Raises:
-            ValueError: Two children were given the same name.
+        (``rescale``, ``rescale_1``), as Keras does. `Sequential` and `Graph`
+        refuse two children given one name when they are built.
 
         Example:
             >>> from pipekit_ops import Identity, Sequential
@@ -855,22 +853,32 @@ def snake_case(name: str) -> str:
 _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
-def unique_names(held: Iterable[tuple[str | None, Operator]]) -> dict[str, Operator]:
+def unique_names(
+    held: Iterable[tuple[str | None, Operator]], *, strict: bool = False
+) -> dict[str, Operator]:
     """Names for operators held by one parent, each with its key (or ``None``).
 
     A child's name is its own ``name=``, else its key, else the snake_case
-    of its class. Names nobody gave are made unique with a suffix
-    (``rescale``, ``rescale_1``); the same operator held twice is named at
-    each place.
+    of its class. A name already taken gets a suffix (``rescale``,
+    ``rescale_1``): one that nobody gave, the same operator held twice, and,
+    unless ``strict``, two operators given one name (as a JAX pytree leaves
+    a shared step it rebuilt as two copies).
+
+    Args:
+        held: ``(key or None, child)`` for each place a child is held.
+        strict: Raise when two different children were given one name, as
+            `Sequential` and `Graph` do when they are built.
 
     Raises:
-        ValueError: Two different children were given the same name.
+        ValueError: ``strict``, and two different children were given the
+            same name.
     """
     given: list[tuple[str | None, Operator]] = []
     owner: dict[str, int] = {}
     for key, child in held:
         fixed = child.__dict__.get("_explicit_name") or key
-        if fixed is not None and owner.setdefault(fixed, id(child)) != id(child):
+        clash = fixed is not None and owner.setdefault(fixed, id(child)) != id(child)
+        if clash and strict:
             raise ValueError(
                 f"Two operators are named {fixed!r}; names must be unique "
                 "among siblings."
