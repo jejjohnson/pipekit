@@ -92,6 +92,7 @@ from pipekit_ops.display import (
     OpInfo,
     ParamInfo,
     inspect,
+    summary,
 )
 from pipekit_ops.execution import (
     AsyncMap,
@@ -327,6 +328,7 @@ __all__ = [
     "report_move",
     "signature_of",
     "store_scope",
+    "summary",
     "to_backend",
     "unregister",
     "unregister_adapter",

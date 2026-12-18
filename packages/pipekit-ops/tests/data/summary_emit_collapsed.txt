@@ -1,0 +1,11 @@
+Sequential "emit_ch4_retrieval"
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━┳━━━━━━━━┓
+┃ Operator (type)                ┃ Carrier  ┃ Shape                  ┃ Dtype ┃ Grid            ┃ Units ┃ Params ┃ Fitted ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━╇━━━━━━━━┩
+│ preprocess (Sequential) [3]    │ GeoArray │ band=246 y=1310 x=1290 │ f32   │ EPSG:32611 60 m │ L     │      5 │      — │
+│ interpolate (Interpolate)      │ GeoArray │ band=246 y=1310 x=1290 │ f32   │ EPSG:32611 60 m │ L     │      2 │      — │
+│ matched_filter (MatchedFilter) │ GeoArray │ band=1 y=1310 x=1290   │ f32   │ EPSG:32611 60 m │ ppm·m │      3 │ 60,762 │
+│ threshold (Threshold)          │ GeoArray │ band=1 y=1310 x=1290   │ bool  │ EPSG:32611 60 m │ —     │      1 │      — │
+└────────────────────────────────┴──────────┴────────────────────────┴───────┴─────────────────┴───────┴────────┴────────┘
+ Operators: 6 in 1 group   Params: 11 (3 set)   Fitted: 60,762 values (474.7 KiB)
+ Backends: dask, jax, numpy   Hash: 28f370…5a

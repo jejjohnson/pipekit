@@ -277,15 +277,20 @@ print(bool(np.allclose(again(tiles).data, means.data)), pk.pipeline_hash(again) 
 This prints
 
 ```text
-Operator        Input sig                                            Output sig
-------------------------------------------------------------------------------------------------------------------------
-[0] BatchAlong  Signature((tile=16, band=3, py=8, px=8) float32)     Signature((tile=16, feature=2, py=8, px=8) float32)
-[1] Reduce      Signature((tile=16, feature=2, py=8, px=8) float32)  Signature((tile=16, feature=2) float32)
+Sequential "sequential"
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━┳━━━━━━━┳━━━━━━━━┳━━━━━━━━┓
+┃ Operator (type)              ┃ Carrier ┃ Shape                       ┃ Dtype ┃ Grid ┃ Units ┃ Params ┃ Fitted ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━╇━━━━━━━╇━━━━━━━━╇━━━━━━━━┩
+│ batch_along (BatchAlong) [1] │ ?       │ tile=16 feature=2 py=8 px=8 │ f32   │ ?    │ ?     │      4 │      — │
+│ reduce (Reduce)              │ ?       │ tile=16 feature=2           │ f32   │ ?    │ ?     │      2 │      — │
+└──────────────────────────────┴─────────┴─────────────────────────────┴───────┴──────┴───────┴────────┴────────┘
+ Operators: 2 in 1 group   Params: 6 (6 set)
+ Hash: a8d7b0…53
 ['BatchAlong', 'Reduce'] ['dim', 'inner', 'pad', 'size']
 True True
 ```
 
-The summary shows the 16 patches of three bands becoming 16 patches of two features, and the pixels averaged away. The JSON holds the two steps, and the `BatchAlong` config holds its `dim`, `inner`, `pad` and `size`, with the weights inside `inner`. The rebuilt pipeline gives the same numbers and the same hash. `loads` looks a class up among the modules already imported, so the module that defines `LinearTanh` must be imported where the JSON is read.
+The summary shows each step's output: the 16 patches of three bands become 16 patches of two features, and the pixels are averaged away. Carrier, grid and units print `?` because a plain `Signature` does not say them; a domain library such as geotoolz fills them in. The JSON holds the two steps, and the `BatchAlong` config holds its `dim`, `inner`, `pad` and `size`, with the weights inside `inner`. The rebuilt pipeline gives the same numbers and the same hash. `loads` looks a class up among the modules already imported, so the module that defines `LinearTanh` must be imported where the JSON is read.
 
 ## Make it yours
 

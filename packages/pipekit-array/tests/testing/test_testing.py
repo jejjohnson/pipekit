@@ -239,9 +239,9 @@ def test_pk_k4_summary_has_dims_for_every_step() -> None:
         np.ones((12, 3, 4, 5)), ("time", "band", "y", "x"), {"band": ("a", "b", "c")}
     )
     pipe = Sequential([ISel(dim="time", index=0), BAND_SUM, Reduce("mean", dim="x")])
-    summary = pipe.summary(cube)
+    summary = pipe.summary(cube, columns=("carrier", "shape", "dtype"))
     assert "?" not in summary, summary
-    assert "(y=4)" in summary
+    assert "│ y=4 " in summary
     assert pipe(cube).dims == ("y",)
 
 

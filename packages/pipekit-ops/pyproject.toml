@@ -21,6 +21,10 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+# colour in summary(); the tables are drawn with the standard library without it
+rich = ["rich>=13"]
+
 [project.urls]
 Repository = "https://github.com/jejjohnson/pipekit"
 

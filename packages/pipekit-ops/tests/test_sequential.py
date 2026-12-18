@@ -133,11 +133,11 @@ def test_describe_emits_indented_tree(Scale_cls, AddConst_cls):
 def test_summary_renders_table(Scale_cls):
     pipe = Sequential([Scale_cls(2.0), Scale_cls(3.0)])
     text = pipe.summary(input_signature="sig0")
-    assert "Operator" in text
-    assert "Scale" in text
-    # All operators preserve sig (default passthrough) so input and
-    # output should be "sig0" everywhere.
-    assert text.count("sig0") == 2 * len(pipe)
+    assert "Operator (type)" in text
+    assert "scale_1 (Scale)" in text
+    # All operators preserve sig (default passthrough), so every step's
+    # output shape is "sig0"; a value that is no Signature prints as itself.
+    assert text.count("sig0") == len(pipe)
 
 
 def test_summary_without_input_signature(Scale_cls):

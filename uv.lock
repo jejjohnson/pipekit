@@ -4104,6 +4104,15 @@ name = "pipekit-ops"
 version = "0.4.3"
 source = { editable = "packages/pipekit-ops" }
 
+[package.optional-dependencies]
+rich = [
+    { name = "rich" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "rich", marker = "extra == 'rich'", specifier = ">=13" }]
+provides-extras = ["rich"]
+
 [[package]]
 name = "pipekit-train"
 version = "0.5.0"
