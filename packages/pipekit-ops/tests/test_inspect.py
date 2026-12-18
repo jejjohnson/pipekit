@@ -5,13 +5,17 @@ from __future__ import annotations
 import json
 
 import numpy as np
+import pytest
 from pipekit_ops import (
+    AssertSignature,
     Cache,
     FittedAttr,
     Graph,
+    Identity,
     Input,
     Operator,
     OpInfo,
+    QCError,
     Sequential,
     Signature,
     inspect,
@@ -185,3 +189,28 @@ def test_a_nested_sequential_inside_a_graph_round_trips_through_json() -> None:
 def test_unknown_signatures_stay_unknown() -> None:
     info = inspect(retrieval())
     assert all(i.in_sig is None and i.out_sig is None for i in info.walk())
+
+
+def test_a_node_never_takes_an_input_name() -> None:
+    x = Input("identity")
+    graph = Graph(inputs={"identity": x}, outputs={"raw": x, "out": Identity()(x)})
+    info = inspect(graph)
+    assert info.outputs == {"raw": "identity", "out": "identity_1"}
+    node = next(c for c in info.children if c.type == "Identity")
+    assert node.parents == ["identity"]
+
+
+def test_an_assert_signature_that_does_not_fit_raises() -> None:
+    with pytest.raises(QCError):
+        inspect(AssertSignature("y"), Signature(dims=(("x", 4),)))
+
+
+def test_carried_display_fields_reach_later_graph_nodes() -> None:
+    sig = Signature(dims=(("x", 4),), carrier="GeoArray", extras={"crs": "EPSG:4326"})
+    x = Input("x")
+    graph = Graph(inputs={"x": x}, outputs={"y": Identity()(Identity()(x))})
+    info = inspect(graph, {"x": sig})
+    last = info.children[-1]
+    assert last.in_sig.carrier == "GeoArray"
+    assert last.out_sig.extras == {"crs": "EPSG:4326"}
+    assert info.out_sig.carrier == "GeoArray"

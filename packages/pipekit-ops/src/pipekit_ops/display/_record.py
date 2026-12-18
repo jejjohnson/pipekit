@@ -179,8 +179,8 @@ def inspect(op: Operator, input_signature: Any = None) -> OpInfo:
         >>> from pipekit_ops import Identity, Sequential, Signature, inspect
         >>> sig = Signature(dims=(("y", 4), ("x", 4)), dtype="float32")
         >>> info = inspect(Sequential({"a": Identity(), "b": Identity()}), sig)
-        >>> [child.path for child in info.children]
-        ['a', 'b']
+        >>> ", ".join(child.path for child in info.children)
+        'a, b'
         >>> info.children[1].out_sig.format()
         '(y=4, x=4) float32'
     """
@@ -224,11 +224,17 @@ def _record(op: Operator, name: str, path: str, in_sig: Any) -> OpInfo:
 
 
 def _graph(graph: Graph, info: OpInfo, given: Any) -> None:
-    """Fill ``info`` with a graph's inputs, nodes and outputs."""
-    signatures = graph._node_signatures(given)
+    """Fill ``info`` with a graph's inputs, nodes and outputs.
+
+    Signatures flow node by node as in `Graph.output_signatures`, but from
+    each node's own record, so a step's carrier and grid reach the next.
+    """
+    signatures = graph._node_signatures(given)  # validates the input names
     labels: dict[int, str] = {}
+    flowing: dict[int, Any] = {}
     for name, node in graph.inputs.items():
         labels[id(node)] = name
+        flowing[id(node)] = signatures[id(node)]
         info.children.append(
             OpInfo(
                 path=_join(info.path, name),
@@ -239,33 +245,50 @@ def _graph(graph: Graph, info: OpInfo, given: Any) -> None:
                 out_sig=signatures[id(node)],
             )
         )
-    named = unique_names(
-        (None, node.operator) for node in graph._order if node.operator is not None
-    )
+    ops = [node.operator for node in graph._order if node.operator is not None]
+    named = _reserve(list(unique_names((None, op) for op in ops)), set(graph.inputs))
     for key, node in zip(named, graph._order, strict=True):
         assert node.operator is not None  # guaranteed by Graph's sort
-        labels[id(node)] = key
-        parents = [signatures[id(p)] for p in node.parents]
+        parents = [flowing[id(p)] for p in node.parents]
+        # several inputs give a signature only when they agree (an elementwise
+        # join), as in `Graph.output_signatures`
         agree = parents and all(p == parents[0] for p in parents)
-        joined = parents[0] if agree else None
-        child = _record(node.operator, key, _join(info.path, key), joined)
-        child.out_sig = _carry(joined, signatures[id(node)])
+        child = _record(
+            node.operator, key, _join(info.path, key), parents[0] if agree else None
+        )
+        if not agree:
+            child.out_sig = None
         child.parents = [labels[id(p)] for p in node.parents]
+        labels[id(node)] = key
+        flowing[id(node)] = child.out_sig
         info.children.append(child)
     info.outputs = {name: labels[id(node)] for name, node in graph.outputs.items()}
     if len(graph.inputs) == 1:
-        info.in_sig = signatures[id(next(iter(graph.inputs.values())))]
+        info.in_sig = flowing[id(next(iter(graph.inputs.values())))]
     if len(graph.outputs) == 1:
-        info.out_sig = signatures[id(next(iter(graph.outputs.values())))]
+        info.out_sig = flowing[id(next(iter(graph.outputs.values())))]
+
+
+def _reserve(names: list[str], taken: set[str]) -> list[str]:
+    """``names`` with a suffix on any that an input name already holds."""
+    used = taken | set(names)
+    out = []
+    for name in names:
+        if name in taken:
+            base, n = name, 1
+            while f"{base}_{n}" in used:
+                n += 1
+            name = f"{base}_{n}"
+            used.add(name)
+        out.append(name)
+    return out
 
 
 def _output(op: Operator, in_sig: Any) -> Any:
     """``op``'s output signature, with the display fields carried forward."""
-    try:
-        out = op.compute_output_signature(in_sig)
-    except Exception:  # a printer never raises for a shape it cannot follow
-        return None
-    return _carry(in_sig, out)
+    # an error here is a finding (an `AssertSignature` that does not fit),
+    # so it reaches the caller as it does from `compute_output_signature`
+    return _carry(in_sig, op.compute_output_signature(in_sig))
 
 
 def _carry(in_sig: Any, out: Any) -> Any:
