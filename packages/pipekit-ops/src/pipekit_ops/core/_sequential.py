@@ -84,6 +84,15 @@ class Sequential(Operator):
         else:
             steps = list(operators)
             keys = [None] * len(steps)
+        self._check_steps(steps)
+        self.operators = steps
+        self._keys = keys
+        # two steps given one name raise here, when the pipeline is built
+        unique_names(zip(keys, steps, strict=True), strict=True)
+
+    @staticmethod
+    def _check_steps(steps: list[Operator]) -> None:
+        """Refuse a non-operator, or a terminal operator before the end."""
         for i, op in enumerate(steps):
             require_operator(op, "Sequential", f"operators[{i}]")
         for i, op in enumerate(steps[:-1]):
@@ -93,10 +102,6 @@ class Sequential(Operator):
                     f"({type(op).__name__}) — terminal operators are only "
                     "valid as the last step of a Sequential."
                 )
-        self.operators = steps
-        self._keys = keys
-        # two steps given one name raise here, when the pipeline is built
-        unique_names(zip(keys, steps, strict=True), strict=True)
 
     @classmethod
     def _joined(cls, *parts: Operator) -> Sequential:
@@ -117,10 +122,17 @@ class Sequential(Operator):
 
     @classmethod
     def _with_keys(cls, steps: list[Operator], keys: list[str | None]) -> Sequential:
-        """A `Sequential` of ``steps``, each held under its key (or none)."""
-        joined = cls(steps)
+        """A `Sequential` of ``steps``, each held under its key (or none).
+
+        Names are not checked again: a slice or a join of valid pipelines
+        is derived, not built, as for a pipeline a JAX pytree rebuilt with
+        one shared step as two copies (repeats get suffixes, as in
+        `named_children`).
+        """
+        cls._check_steps(steps)
+        joined = cls([])
+        joined.operators = list(steps)
         joined._keys = list(keys)
-        unique_names(zip(keys, steps, strict=True), strict=True)
         return joined
 
     def children(self) -> tuple[Operator, ...]:

@@ -127,6 +127,10 @@ def test_a_shared_named_step_rebuilt_as_two_copies_keeps_its_lookup_names():
     assert rebuilt[0] is not rebuilt[1]  # the pytree does not keep sharing
     assert list(rebuilt.named_children()) == ["shared", "shared_1"]
     assert rebuilt["shared_1"] is rebuilt[1]
+    # slicing and joining derive from the rebuilt pipeline without refusing it
+    assert list(rebuilt[:].named_children()) == ["shared", "shared_1"]
+    joined = rebuilt | Scale(jnp.asarray(1.0))
+    assert list(joined.named_children()) == ["shared", "shared_1", "scale"]
 
 
 def test_structure_is_stable_across_tree_map():
