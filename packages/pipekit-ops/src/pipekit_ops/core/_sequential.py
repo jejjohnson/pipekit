@@ -108,7 +108,7 @@ class Sequential(Operator):
         for part in parts:
             if isinstance(part, Sequential):
                 steps.extend(part.operators)
-                keys.extend(part._keys)
+                keys.extend(part.step_keys())
             else:
                 steps.append(part)
                 keys.append(None)
@@ -126,13 +126,24 @@ class Sequential(Operator):
         """The steps, in order."""
         return tuple(self.operators)
 
+    def step_keys(self) -> list[str | None]:
+        """The dict key each step is held under, or ``None``, one per step.
+
+        A `Sequential` rebuilt without its constructor (by a JAX pytree, or
+        unpickled from before steps had keys) has none.
+        """
+        keys = self.__dict__.get("_keys")
+        if keys is None or len(keys) != len(self.operators):
+            return [None] * len(self.operators)
+        return list(keys)
+
     def named_children(self) -> dict[str, Operator]:
         """The steps keyed by name: ``name=``, else the dict key, else the class.
 
         Every step is listed, so an operator placed at two steps appears
         twice, the second time with a suffix.
         """
-        return unique_names(zip(self._keys, self.operators, strict=True))
+        return unique_names(zip(self.step_keys(), self.operators, strict=True))
 
     @property
     def _is_stateful(self) -> bool:  # type: ignore[override]
@@ -259,7 +270,7 @@ class Sequential(Operator):
                 )
             return named[key]
         if isinstance(key, slice):
-            return Sequential._with_keys(self.operators[key], self._keys[key])
+            return Sequential._with_keys(self.operators[key], self.step_keys()[key])
         return self.operators[key]
 
     def describe(self, indent: int = 0) -> str:

@@ -63,16 +63,18 @@ from pipekit_jax.model_op import JaxModelOp
 # ---------------------------------------------------------------------
 
 
-def _sequential_flatten(seq: Sequential) -> tuple[list[Any], None]:
-    return list(seq.operators), None
+def _sequential_flatten(seq: Sequential) -> tuple[list[Any], tuple[str | None, ...]]:
+    # the step names ride in the static aux data, so a rebuilt tree keeps them
+    return list(seq.operators), tuple(seq.step_keys())
 
 
-def _sequential_unflatten(_: None, operators: Any) -> Sequential:
+def _sequential_unflatten(keys: tuple[str | None, ...], operators: Any) -> Sequential:
     # Bypass ``Sequential.__init__``: JAX rebuilds trees with placeholder
     # leaves (``None`` from ``eqx.partition``, sentinels in ``vmap`` axis
     # specs), which the constructor's ``require_operator`` check rejects.
     new = object.__new__(Sequential)
     new.operators = list(operators)
+    new._keys = list(keys)
     return new
 
 

@@ -94,6 +94,19 @@ def test_sequential_round_trip_evaluates_identically():
     _allclose(rebuilt(X), pipe(X))
 
 
+def test_sequential_round_trip_keeps_the_step_names():
+    pipe = Sequential(
+        {"double": Scale(jnp.asarray(2.0)), "flip": Scale(jnp.asarray(-1.0))}
+    )
+    rebuilt = jax.tree.map(lambda leaf: leaf * 1.0, pipe)
+    assert list(rebuilt.named_children()) == ["double", "flip"]
+    assert rebuilt["flip"] is rebuilt[1]
+    assert list((rebuilt | Scale(jnp.asarray(3.0)))[1:].named_children()) == [
+        "flip",
+        "scale",
+    ]
+
+
 def test_structure_is_stable_across_tree_map():
     for container in (_diamond(), Sequential([Scale(jnp.asarray(1.0))])):
         mapped = jax.tree.map(lambda leaf: leaf + 1.0, container)

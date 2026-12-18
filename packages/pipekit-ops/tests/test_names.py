@@ -188,3 +188,12 @@ def test_renaming_an_operator_renames_it_for_lookups() -> None:
     assert pipe["new"] is step
     with pytest.raises(KeyError):
         pipe["old"]
+
+
+def test_a_sequential_rebuilt_without_its_constructor_has_no_keys() -> None:
+    pipe = Sequential({"a": Rescale(), "b": Rescale()})
+    bare = object.__new__(Sequential)
+    bare.operators = list(pipe.operators)  # as a pytree or an old pickle leaves it
+    assert bare.step_keys() == [None, None]
+    assert list(bare.named_children()) == ["rescale", "rescale_1"]
+    assert len(bare[1:]) == 1
