@@ -171,3 +171,20 @@ def test_an_operator_taking_keywords_keeps_name_as_one_of_them() -> None:
     op = Rename(name="label", y="lat")
     assert op.names == {"name": "label", "y": "lat"}
     assert op.name == "rename"
+
+
+def test_one_operator_held_under_two_keys_is_named_by_each_key() -> None:
+    from pipekit_ops import Fanout
+
+    shared = Identity()
+    fan = Fanout({"first": shared, "second": shared})
+    assert list(fan.named_children()) == ["first", "second"]
+
+
+def test_renaming_an_operator_renames_it_for_lookups() -> None:
+    step = Identity(name="old")
+    pipe = Sequential([step, Rescale()])
+    step.name = "new"
+    assert pipe["new"] is step
+    with pytest.raises(KeyError):
+        pipe["old"]

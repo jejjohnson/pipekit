@@ -260,8 +260,11 @@ class Operator(ConfigMixin):
     @name.setter
     def name(self, value: str) -> None:
         # a subclass that keeps a ``name`` setting of its own (`Tap`) stores
-        # it here; only ``name=`` through the wrapped constructor is explicit
+        # it here; only ``name=`` through the wrapped constructor is explicit,
+        # and renaming an operator that has one renames it for look-ups too
         self.__dict__["_display_name"] = value
+        if "_explicit_name" in self.__dict__:
+            _set_name(self, value)
 
     def named_children(self) -> dict[str, Operator]:
         """The direct children (`children`) keyed by their display names.
@@ -281,22 +284,30 @@ class Operator(ConfigMixin):
             >>> list(pipe.named_children())
             ['first', 'second']
         """
-        hints = self._child_keys()
-        return unique_names((hints.get(id(child)), child) for child in self.children())
+        keys: dict[int, list[str]] = {}
+        for key, child in self._held():
+            keys.setdefault(id(child), []).append(key)
+        held: list[tuple[str | None, Operator]] = []
+        for child in self.children():
+            left = keys.get(id(child))
+            held.append((left.pop(0) if left else None, child))
+        return unique_names(held)
 
-    def _child_keys(self) -> dict[int, str]:
-        """``id(child) → the attribute or dict key it is held under``."""
-        keys: dict[int, str] = {}
+    def _held(self) -> list[tuple[str, Operator]]:
+        """Each child held under an attribute or a dict key, once per place."""
+        held: list[tuple[str, Operator]] = []
         for attr, value in getattr(self, "__dict__", {}).items():
             if attr.startswith("_"):
                 continue
             if isinstance(value, Operator):
-                keys.setdefault(id(value), attr)
+                held.append((attr, value))
             elif isinstance(value, dict):
-                for key, item in value.items():
-                    if isinstance(item, Operator) and isinstance(key, str):
-                        keys.setdefault(id(item), key)
-        return keys
+                held.extend(
+                    (key, item)
+                    for key, item in value.items()
+                    if isinstance(item, Operator) and isinstance(key, str)
+                )
+        return held
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """Dispatch eager vs symbolic on positional arguments.
