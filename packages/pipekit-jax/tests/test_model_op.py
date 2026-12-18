@@ -275,3 +275,11 @@ def test_with_weights_rejects_a_key_of_another_implementation():
     skeleton = JaxModelOp(_Keyed(jnp.ones(3), jax.random.key(0)))
     with pytest.raises(ValueError, match="structure"):
         skeleton.with_weights(saved.serialize_weights())
+
+
+def test_a_named_jax_model_op_keeps_its_name_through_a_pytree() -> None:
+    from pipekit_ops import Sequential
+
+    pipe = Sequential([JaxModelOp(_toy_mlp(), name="model")])
+    rebuilt = jax.tree.map(lambda leaf: leaf, pipe)
+    assert rebuilt["model"].name == "model"

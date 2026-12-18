@@ -36,6 +36,7 @@ from pipekit_ops.core._operator import (
     Operator,
     nested_config,
     require_operator,
+    unique_names,
 )
 
 
@@ -70,17 +71,92 @@ class Sequential(Operator):
 
     __config_mixin_auto__ = False  # custom get_config — nested-operator list
 
-    def __init__(self, operators: list[Operator]) -> None:
-        for i, op in enumerate(operators):
+    def __init__(self, operators: list[Operator] | dict[str, Operator]) -> None:
+        keys: list[str | None]
+        if isinstance(operators, dict):
+            keys = list(operators)
+            for key in keys:
+                if not isinstance(key, str) or not key:
+                    raise TypeError(
+                        f"Sequential step names must be non-empty strings, got {key!r}."
+                    )
+            steps = list(operators.values())
+        else:
+            steps = list(operators)
+            keys = [None] * len(steps)
+        self._check_steps(steps)
+        self.operators = steps
+        self._keys = keys
+        # two steps given one name raise here, when the pipeline is built
+        unique_names(zip(keys, steps, strict=True), strict=True)
+
+    @staticmethod
+    def _check_steps(steps: list[Operator]) -> None:
+        """Refuse a non-operator, or a terminal operator before the end."""
+        for i, op in enumerate(steps):
             require_operator(op, "Sequential", f"operators[{i}]")
-        for i, op in enumerate(operators[:-1]):
+        for i, op in enumerate(steps[:-1]):
             if op._terminal:
                 raise TypeError(
                     f"Sequential[{i}] is a terminal operator "
                     f"({type(op).__name__}) — terminal operators are only "
                     "valid as the last step of a Sequential."
                 )
-        self.operators = list(operators)
+
+    @classmethod
+    def _joined(cls, *parts: Operator) -> Sequential:
+        """One flat `Sequential` of ``parts``, keeping the names of its steps.
+
+        A `Sequential` among the parts contributes its steps and their keys.
+        """
+        steps: list[Operator] = []
+        keys: list[str | None] = []
+        for part in parts:
+            if isinstance(part, Sequential):
+                steps.extend(part.operators)
+                keys.extend(part.step_keys())
+            else:
+                steps.append(part)
+                keys.append(None)
+        return cls._with_keys(steps, keys)
+
+    @classmethod
+    def _with_keys(cls, steps: list[Operator], keys: list[str | None]) -> Sequential:
+        """A `Sequential` of ``steps``, each held under its key (or none).
+
+        Names are not checked again: a slice or a join of valid pipelines
+        is derived, not built, as for a pipeline a JAX pytree rebuilt with
+        one shared step as two copies (repeats get suffixes, as in
+        `named_children`).
+        """
+        cls._check_steps(steps)
+        joined = cls([])
+        joined.operators = list(steps)
+        joined._keys = list(keys)
+        return joined
+
+    def children(self) -> tuple[Operator, ...]:
+        """The steps, in order."""
+        return tuple(self.operators)
+
+    def step_keys(self) -> list[str | None]:
+        """The dict key each step is held under, or ``None``, one per step.
+
+        A `Sequential` rebuilt without its constructor (by a JAX pytree, or
+        unpickled from before steps had keys) has none.
+        """
+        keys = self.__dict__.get("_keys")
+        if keys is None or len(keys) != len(self.operators):
+            return [None] * len(self.operators)
+        return list(keys)
+
+    def named_children(self) -> dict[str, Operator]:
+        """The steps keyed by name: ``name=``, else the dict key, else the class.
+
+        Every step is listed, so an operator placed at two steps appears
+        twice, the second time with a suffix.
+        """
+        return unique_names(zip(self.step_keys(), self.operators, strict=True))
 
     @property
     def _is_stateful(self) -> bool:  # type: ignore[override]
@@ -177,9 +253,7 @@ class Sequential(Operator):
         """Append on the right; flatten nested `Sequential`s."""
         if not isinstance(other, Operator):
             return NotImplemented
-        if isinstance(other, Sequential):
-            return Sequential([*self.operators, *other.operators])
-        return Sequential([*self.operators, other])
+        return Sequential._joined(self, other)
 
     def __repr__(self) -> str:
         if not self.operators:
@@ -190,14 +264,26 @@ class Sequential(Operator):
     def __len__(self) -> int:
         return len(self.operators)
 
-    def __getitem__(self, key: int | slice) -> Operator | Sequential:
-        """Index or slice into the underlying operator list.
+    def __getitem__(self, key: int | slice | str) -> Operator | Sequential:
+        """Index, slice or look a step up by name.
 
-        ``pipe[0]`` returns the first operator. ``pipe[1:3]`` returns a
-        new `Sequential` containing the slice.
+        ``pipe[0]`` returns the first operator, ``pipe[1:3]`` a new
+        `Sequential` of the slice (names kept), and ``pipe["regrid"]`` the
+        step named ``regrid`` (see `named_children`). Look-ups nest:
+        ``pipe["preprocess"]["regrid"]``.
+
+        Raises:
+            KeyError: No step has that name.
         """
+        if isinstance(key, str):
+            named = self.named_children()
+            if key not in named:
+                raise KeyError(
+                    f"Sequential has no step named {key!r}; it has {list(named)}."
+                )
+            return named[key]
         if isinstance(key, slice):
-            return Sequential(self.operators[key])
+            return Sequential._with_keys(self.operators[key], self.step_keys()[key])
         return self.operators[key]
 
     def describe(self, indent: int = 0) -> str:

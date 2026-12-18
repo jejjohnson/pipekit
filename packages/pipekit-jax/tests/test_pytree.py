@@ -94,6 +94,45 @@ def test_sequential_round_trip_evaluates_identically():
     _allclose(rebuilt(X), pipe(X))
 
 
+def test_sequential_round_trip_keeps_the_step_names():
+    pipe = Sequential(
+        {"double": Scale(jnp.asarray(2.0)), "flip": Scale(jnp.asarray(-1.0))}
+    )
+    rebuilt = jax.tree.map(lambda leaf: leaf * 1.0, pipe)
+    assert list(rebuilt.named_children()) == ["double", "flip"]
+    assert rebuilt["flip"] is rebuilt[1]
+    assert list((rebuilt | Scale(jnp.asarray(3.0)))[1:].named_children()) == [
+        "flip",
+        "scale",
+    ]
+
+
+def test_round_trips_keep_the_containers_own_names():
+    inner = Sequential([Scale(jnp.asarray(2.0))], name="preprocess")
+    pipe = Sequential([inner, Scale(jnp.asarray(1.0))])
+    rebuilt = jax.tree.map(lambda leaf: leaf * 1.0, pipe)
+    assert rebuilt["preprocess"].name == "preprocess"
+    x = Input("x")
+    graph = Graph(inputs={"x": x}, outputs={"y": inner(x)}, name="retrieval")
+    back = jax.tree.map(lambda leaf: leaf * 1.0, graph)
+    assert back.name == "retrieval"
+    assert back["preprocess"].name == "preprocess"
+
+
+def test_a_shared_named_step_rebuilt_as_two_copies_keeps_its_lookup_names():
+    shared = Sequential([Scale(jnp.asarray(2.0))], name="shared")
+    pipe = Sequential([shared, shared])
+    assert list(pipe.named_children()) == ["shared", "shared_1"]
+    rebuilt = jax.tree.map(lambda leaf: leaf * 1.0, pipe)
+    assert rebuilt[0] is not rebuilt[1]  # the pytree does not keep sharing
+    assert list(rebuilt.named_children()) == ["shared", "shared_1"]
+    assert rebuilt["shared_1"] is rebuilt[1]
+    # slicing and joining derive from the rebuilt pipeline without refusing it
+    assert list(rebuilt[:].named_children()) == ["shared", "shared_1"]
+    joined = rebuilt | Scale(jnp.asarray(1.0))
+    assert list(joined.named_children()) == ["shared", "shared_1", "scale"]
+
+
 def test_structure_is_stable_across_tree_map():
     for container in (_diamond(), Sequential([Scale(jnp.asarray(1.0))])):
         mapped = jax.tree.map(lambda leaf: leaf + 1.0, container)

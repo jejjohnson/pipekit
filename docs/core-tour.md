@@ -122,6 +122,19 @@ print(pipe.summary(Signature(dims=(("y", 4), ("x", 4)), dtype="float32")))
 # [2] Scale  Signature((y=4, x=4) float32)  Signature((y=4, x=4) float32)
 ```
 
+Steps have names, for people reading a summary or a diagram. Every operator
+takes an optional `name=`; a `Sequential` built from a dict names its steps by
+their keys, and a step with neither is named after its class (`Scale` →
+`scale`, then `scale_1`). Look a step up with `pipe["name"]`. Names are not
+config, so they change neither `dumps` nor `pipeline_hash`, and two siblings
+given the same name raise `ValueError`.
+
+```python
+pipe = Sequential({"half": Scale(0.5), "grow": Scale(2.0)}) | Scale(3.0, name="triple")
+list(pipe.named_children())  # → ['half', 'grow', 'triple']
+pipe["grow"]  # → Scale(factor=2.0)
+```
+
 ### `Graph`, `Input` and `Node`
 
 For flows that branch and merge, with several inputs and named outputs.

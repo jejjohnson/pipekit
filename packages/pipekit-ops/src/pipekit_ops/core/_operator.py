@@ -31,9 +31,11 @@ See master plan Report 2, Group A.
 
 from __future__ import annotations
 
+import functools
 import inspect
+import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
@@ -109,8 +111,9 @@ class ConfigMixin:
         """Return a JSON-serialisable dict of constructor args."""
         if not type(self).__config_mixin_auto__:
             return {}
+        init = type(self).__init__
         try:
-            sig = inspect.signature(type(self).__init__)
+            sig = inspect.signature(init)
         except (TypeError, ValueError):
             return {}
         excluded = set(type(self).__config_exclude__)
@@ -188,6 +191,127 @@ class Operator(ConfigMixin):
     # `Sequential` plumbing reads this to decide whether to thread state.
     # See `pipekit_ops.core` (Group M).
     _is_stateful: ClassVar[bool] = False
+
+    def __new__(cls, *args: Any, **kwargs: Any) -> Self:
+        """Take ``name=`` for an operator with no constructor of its own.
+
+        ``Identity(name="skip")`` reaches ``object.__init__``, which ignores
+        its arguments because ``__new__`` is overridden; the name is set
+        here. Every other operator takes ``name=`` in its wrapped
+        ``__init__`` (see `__init_subclass__`).
+        """
+        op = super().__new__(cls)
+        name = kwargs.get("name")
+        if name is not None and cls.__init__ is object.__init__:
+            _set_name(op, name)
+        return op
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Let every subclass take ``name=`` without declaring it.
+
+        A subclass's own ``__init__`` is wrapped so that it accepts a
+        keyword ``name``, which sets the display name and never reaches
+        the original. ``inspect.signature`` still reads the original
+        (``functools.wraps``), so ``get_config`` and the saved state are
+        unchanged. A class whose ``__init__`` declares ``name`` itself
+        (`Tap`, `AssertAttr`) or takes ``**kwargs`` (`MergeDims`, whose
+        keywords are dims) keeps its own meaning for it, and a class
+        whose ``__init__`` is written after it is created (a dataclass, an
+        Equinox module) does not take ``name=``.
+        """
+        super().__init_subclass__(**kwargs)
+        init = cls.__dict__.get("__init__")
+        if init is None or getattr(init, "_takes_name", False):
+            return
+        try:
+            params = inspect.signature(init).parameters
+        except (TypeError, ValueError):
+            return
+        if "name" in params or any(
+            p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+        ):
+            return
+
+        @functools.wraps(init)
+        def __init__(self: Operator, *args: Any, name: str | None = None, **kw: Any):
+            init(self, *args, **kw)
+            if name is not None:
+                _set_name(self, name)
+
+        # setattr: an assignment would tell a type checker that every
+        # operator's constructor is this wrapper
+        setattr(__init__, "_takes_name", True)  # noqa: B010
+        setattr(cls, "__init__", __init__)  # noqa: B010
+
+    @property
+    def name(self) -> str:
+        """The operator's display name.
+
+        The ``name=`` it was built with, else the snake_case of its class
+        (``MatchedFilter`` → ``"matched_filter"``). A container names its
+        children with `named_children`, where a child without a name of
+        its own takes the key or attribute it is held under. The name is
+        for people: it is not part of `get_config`, so it changes neither
+        the saved state nor `pipeline_hash`.
+        """
+        held = self.__dict__
+        if "_display_name" in held:
+            return held["_display_name"]
+        if "name" in held:
+            # pickled before ``name`` was a property: a setting of its own
+            # (`AssertHasAttribute`, `Tap`) sits in the instance dict
+            return held["name"]
+        return snake_case(type(self).__name__)
+
+    @name.setter
+    def name(self, value: str) -> None:
+        # a subclass that keeps a ``name`` setting of its own (`Tap`) stores
+        # it here; only ``name=`` through the wrapped constructor is explicit,
+        # and renaming an operator that has one renames it for look-ups too
+        self.__dict__["_display_name"] = value
+        if "_explicit_name" in self.__dict__:
+            _set_name(self, value)
+
+    def named_children(self) -> dict[str, Operator]:
+        """The direct children (`children`) keyed by their display names.
+
+        A child's name is its own ``name=``, else the dict key or
+        attribute it is held under (a `Sequential` built from a dict
+        names its steps), else the snake_case of its class. Names that
+        were not given are made unique among siblings with a suffix
+        (``rescale``, ``rescale_1``), as Keras does. `Sequential` and `Graph`
+        refuse two children given one name when they are built.
+
+        Example:
+            >>> from pipekit_ops import Identity, Sequential
+            >>> pipe = Sequential({"first": Identity(), "second": Identity()})
+            >>> list(pipe.named_children())
+            ['first', 'second']
+        """
+        keys: dict[int, list[str]] = {}
+        for key, child in self._held():
+            keys.setdefault(id(child), []).append(key)
+        held: list[tuple[str | None, Operator]] = []
+        for child in self.children():
+            left = keys.get(id(child))
+            held.append((left.pop(0) if left else None, child))
+        return unique_names(held)
+
+    def _held(self) -> list[tuple[str, Operator]]:
+        """Each child held under an attribute or a dict key, once per place."""
+        held: list[tuple[str, Operator]] = []
+        for attr, value in getattr(self, "__dict__", {}).items():
+            if attr.startswith("_"):
+                continue
+            if isinstance(value, Operator):
+                held.append((attr, value))
+            elif isinstance(value, dict):
+                held.extend(
+                    (key, item)
+                    for key, item in value.items()
+                    if isinstance(item, Operator) and isinstance(key, str)
+                )
+        return held
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """Dispatch eager vs symbolic on positional arguments.
@@ -423,16 +547,15 @@ class Operator(ConfigMixin):
     def __or__(self, other: Operator) -> Sequential:
         """``op1 | op2`` returns ``Sequential([op1, op2])``, flattening on the right.
 
-        ``a | (b | c)`` produces a single three-element `Sequential`.
+        ``a | (b | c)`` produces a single three-element `Sequential`; the
+        names of its steps are kept.
         """
         # Lazy import — Sequential subclasses Operator.
         from pipekit_ops.core._sequential import Sequential
 
         if not isinstance(other, Operator):
             return NotImplemented
-        if isinstance(other, Sequential):
-            return Sequential([self, *other.operators])
-        return Sequential([self, other])
+        return Sequential._joined(self, other)
 
 
 def _place(
@@ -715,6 +838,76 @@ def callable_name(fn: Any) -> str:
     assigned through functools.partial, callable instances, …).
     """
     return getattr(fn, "__name__", repr(fn))
+
+
+def snake_case(name: str) -> str:
+    """``"MatchedFilter"`` → ``"matched_filter"``; acronyms stay one word.
+
+    Examples:
+        >>> snake_case("MatchedFilter"), snake_case("NDVI"), snake_case("HTTPGet")
+        ('matched_filter', 'ndvi', 'http_get')
+    """
+    return _CAMEL.sub("_", name).lower()
+
+
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def unique_names(
+    held: Iterable[tuple[str | None, Operator]], *, strict: bool = False
+) -> dict[str, Operator]:
+    """Names for operators held by one parent, each with its key (or ``None``).
+
+    A child's name is its own ``name=``, else its key, else the snake_case
+    of its class. A name already taken gets a suffix (``rescale``,
+    ``rescale_1``): one that nobody gave, the same operator held twice, and,
+    unless ``strict``, two operators given one name (as a JAX pytree leaves
+    a shared step it rebuilt as two copies).
+
+    Args:
+        held: ``(key or None, child)`` for each place a child is held.
+        strict: Raise when two different children were given one name, as
+            `Sequential` and `Graph` do when they are built.
+
+    Raises:
+        ValueError: ``strict``, and two different children were given the
+            same name.
+    """
+    given: list[tuple[str | None, Operator]] = []
+    owner: dict[str, int] = {}
+    for key, child in held:
+        fixed = child.__dict__.get("_explicit_name") or key
+        clash = fixed is not None and owner.setdefault(fixed, id(child)) != id(child)
+        if clash and strict:
+            raise ValueError(
+                f"Two operators are named {fixed!r}; names must be unique "
+                "among siblings."
+            )
+        given.append((fixed, child))
+    taken: set[str] = set()
+    named: dict[str, Operator] = {}
+    for fixed, child in given:
+        base = fixed or child.name
+        if fixed is not None and fixed not in taken:
+            key = fixed
+        else:
+            key, n = base, 0
+            while key in taken or (key != fixed and key in owner):
+                n += 1
+                key = f"{base}_{n}"
+        taken.add(key)
+        named[key] = child
+    return named
+
+
+def _set_name(op: Operator, name: Any) -> None:
+    """Give ``op`` an explicit display name, checked."""
+    if not isinstance(name, str) or not name:
+        raise TypeError(
+            f"{type(op).__name__}: name must be a non-empty string, got {name!r}."
+        )
+    op.__dict__["_display_name"] = name
+    op.__dict__["_explicit_name"] = name
 
 
 def require_operator(value: Any, owner: str, field: str) -> None:
