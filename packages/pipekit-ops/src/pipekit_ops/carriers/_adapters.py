@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from pipekit_ops.carriers._signature import Signature
@@ -56,6 +57,7 @@ __all__ = [
     "get_adapter",
     "register_adapter",
     "register_lazy_adapter",
+    "register_signature_reader",
     "signature_of",
     "to_backend",
     "unregister_adapter",
@@ -281,10 +283,56 @@ def signature_of(x: Any) -> Any:
     """
     if x is None or isinstance(x, Signature):
         return x
-    adapter = get_adapter(x)
-    if adapter is None:
-        return x
-    return adapter.signature(x)
+    reader = _signature_reader(type(x))
+    if reader is not None:
+        found = reader(x)
+    else:
+        adapter = get_adapter(x)
+        if adapter is None:
+            return x
+        found = adapter.signature(x)
+    if isinstance(found, Signature) and found.carrier is None:
+        found = replace(found, carrier=type(x).__name__)
+    return found
+
+
+#: carrier type -> the function that reads its `Signature`
+_SIGNATURE_READERS: dict[type, Callable[[Any], Signature]] = {}
+
+
+def register_signature_reader(cls: type, read: Callable[[Any], Signature]) -> None:
+    """Read the `Signature` of a ``cls`` value with ``read`` in `signature_of`.
+
+    A reader wins over the carrier's `NamedArrayAdapter`, so a domain library
+    can fill in ``carrier``, ``extras`` and ``labels`` for a type whose adapter
+    knows only dims and dtype, or describe a type that has no adapter at all.
+    Subclasses of ``cls`` are read with it too, unless they have their own.
+
+    Args:
+        cls: The carrier type.
+        read: ``value -> Signature``; it should read metadata only, never
+            the values.
+
+    Example:
+        >>> class Scene:
+        ...     shape = (3, 4)
+        >>> def read(scene):
+        ...     dims = (("y", 3), ("x", 4))
+        ...     return Signature(dims=dims, extras={"crs": "EPSG:4326"})
+        >>> register_signature_reader(Scene, read)
+        >>> signature_of(Scene()).carrier
+        'Scene'
+    """
+    _SIGNATURE_READERS[cls] = read
+
+
+def _signature_reader(cls: type) -> Callable[[Any], Signature] | None:
+    """The reader registered for ``cls`` or its nearest base, if any."""
+    for base in cls.__mro__:
+        reader = _SIGNATURE_READERS.get(base)
+        if reader is not None:
+            return reader
+    return None
 
 
 class BackendError(TypeError, ValueError):

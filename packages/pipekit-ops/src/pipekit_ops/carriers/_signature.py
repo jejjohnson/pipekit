@@ -25,7 +25,7 @@ See master plan Report 2, Group I.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 
@@ -39,6 +39,18 @@ class Signature:
             the carrier's axis order.
         dtype: A dtype label (e.g. ``"float32"``, ``"int64"``) or
             ``None`` if the operator doesn't track dtype.
+        carrier: The kind of value it describes (``"GeoArray"``,
+            ``"Dataset"``), or ``None``. `signature_of` fills it in with
+            the carrier's class name.
+        extras: Display fields a domain library adds (``{"crs":
+            "EPSG:32611", "res": 60.0, "units": "ppm m"}``).
+        labels: Labels along a dim, ``{"band": ("b001", …)}``, for edges
+            such as "246 bands".
+
+    Equality and the hash read ``dims`` and ``dtype`` only, as they always
+    have: ``carrier``, ``extras`` and ``labels`` are for display, so a
+    signature an operator predicts still equals the one read from its
+    output, and two branches that differ only there still join.
 
     Example::
 
@@ -50,11 +62,17 @@ class Signature:
 
     dims: tuple[tuple[str, int | None], ...]
     dtype: str | None = None
+    carrier: str | None = field(default=None, compare=False)
+    extras: dict[str, Any] = field(default_factory=dict, compare=False)
+    labels: dict[str, tuple[Any, ...]] = field(default_factory=dict, compare=False)
 
     def __post_init__(self) -> None:
         names = [d[0] for d in self.dims]
         if len(set(names)) != len(names):
             raise ValueError(f"Signature dims must have unique names, got {names!r}.")
+        unknown = sorted(set(self.labels) - set(names))
+        if unknown:
+            raise ValueError(f"Signature labels name dims it does not have: {unknown}.")
 
     def format(self) -> str:
         """Return a compact ``"(name=size, …) dtype"`` string."""
@@ -75,10 +93,14 @@ class Signature:
         if missing:
             raise KeyError(f"drop_dims: unknown dim(s) {sorted(missing)}.")
         kept = tuple((n, s) for n, s in self.dims if n not in set(names))
-        return Signature(dims=kept, dtype=self.dtype)
+        labels = {n: v for n, v in self.labels.items() if n not in set(names)}
+        return replace(self, dims=kept, labels=labels)
 
     def replace_dims(self, sizes: dict[str, int | None]) -> Signature:
         """Return a new `Signature` with the listed dim sizes overridden.
+
+        The labels of a listed dim are dropped, since the selection that
+        changed it may also have reordered it.
 
         Raises:
             KeyError: if a name in ``sizes`` isn't present.
@@ -88,7 +110,11 @@ class Signature:
         if missing:
             raise KeyError(f"replace_dims: unknown dim(s) {sorted(missing)}.")
         new = tuple((n, sizes.get(n, s)) for n, s in self.dims)
-        return Signature(dims=new, dtype=self.dtype)
+        # a listed dim was selected, resized or reordered, so its labels may
+        # no longer line up (a reversed slice keeps the length); drop them,
+        # and an operator that knows the new labels sets them itself
+        labels = {n: v for n, v in self.labels.items() if n not in sizes}
+        return replace(self, dims=new, labels=labels)
 
     def matches(self, pattern: str) -> bool:
         """Whether these dims fit a dims pattern; sizes are ignored.
