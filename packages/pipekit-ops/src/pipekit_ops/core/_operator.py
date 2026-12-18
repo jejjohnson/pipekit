@@ -33,10 +33,12 @@ from __future__ import annotations
 
 import functools
 import inspect
+import math
 import re
 import sys
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 from pipekit_ops.carriers._adapters import (
@@ -462,6 +464,51 @@ class Operator(ConfigMixin):
                 found.extend(v for v in value if isinstance(v, Operator))
         return tuple(found)
 
+    def fitted_state(self) -> dict[str, FittedAttr]:
+        """What the operator has learned: each fitted attribute's shape and dtype.
+
+        The default follows scikit-learn: the public attributes whose names
+        end in ``_`` (``mean_``, ``cov_``) and hold an array or a number,
+        in the order they were set. Shapes and dtypes are read, never
+        values, so an attribute traced by JAX reports its shape too. An
+        operator that keeps its learned state elsewhere overrides this.
+
+        Returns:
+            ``{attribute: FittedAttr}``; empty before `fit`, or for an
+            operator that learns nothing.
+
+        Example:
+            >>> from pipekit_ops import Identity
+            >>> op = Identity()
+            >>> op.fitted_state()
+            {}
+            >>> op.scale_ = 0.5
+            >>> op.fitted_state()["scale_"]
+            FittedAttr(shape=(), dtype='float64', nbytes=8)
+        """
+        fitted: dict[str, FittedAttr] = {}
+        for attr, value in getattr(self, "__dict__", {}).items():
+            if attr.startswith("_") or not attr.endswith("_"):
+                continue
+            described = FittedAttr.of(value)
+            if described is not None:
+                fitted[attr] = described
+        return fitted
+
+    @property
+    def is_fitted(self) -> bool | None:
+        """Whether the operator has learned its state; ``None`` if it learns none.
+
+        An operator with a ``fit`` method is fitted once `fitted_state` is
+        not empty. A container without one of its own is fitted when every
+        child that fits is, and ``None`` when no child fits.
+        """
+        if callable(getattr(self, "fit", None)):
+            return bool(self.fitted_state())
+        found = [child.is_fitted for child in self.children()]
+        known = [status for status in found if status is not None]
+        return all(known) if known else None
+
     def fingerprint(self) -> dict[str, str]:
         """Digests of what `get_config` leaves out. The default is ``{}``.
 
@@ -838,6 +885,58 @@ def callable_name(fn: Any) -> str:
     assigned through functools.partial, callable instances, …).
     """
     return getattr(fn, "__name__", repr(fn))
+
+
+@dataclass(frozen=True)
+class FittedAttr:
+    """The shape, dtype and size of one fitted attribute (`Operator.fitted_state`).
+
+    Attributes:
+        shape: The array's shape, ``()`` for a number; a size is ``None``
+            where it is not known.
+        dtype: The dtype's name (``"float64"``), or ``None``.
+        nbytes: Bytes the values take, or ``None`` when a size or the
+            itemsize is unknown.
+    """
+
+    shape: tuple[int | None, ...]
+    dtype: str | None
+    nbytes: int | None
+
+    @property
+    def size(self) -> int | None:
+        """How many values: the product of the shape, or ``None``."""
+        if any(n is None for n in self.shape):
+            return None
+        return math.prod(n for n in self.shape if n is not None)
+
+    @classmethod
+    def of(cls, value: Any) -> FittedAttr | None:
+        """``value`` described without reading it, or ``None`` if it is no array.
+
+        Anything with a ``shape`` and a ``dtype`` counts as an array (NumPy,
+        JAX, a tracer, dask); a Python number is a 0-d array of the default
+        type. Strings, operators and containers are not fitted values.
+        """
+        if isinstance(value, bool):
+            return cls((), "bool", 1)
+        if isinstance(value, int):
+            return cls((), "int64", 8)
+        if isinstance(value, float):
+            return cls((), "float64", 8)
+        if isinstance(value, complex):
+            return cls((), "complex128", 16)
+        shape = getattr(value, "shape", None)
+        dtype = getattr(value, "dtype", None)
+        if not isinstance(shape, tuple) or dtype is None:
+            return None
+        dims = tuple(n if isinstance(n, int) else None for n in shape)
+        itemsize = getattr(dtype, "itemsize", None)
+        described = cls(dims, str(dtype), None)
+        size = described.size
+        if size is not None and isinstance(itemsize, int):
+            return cls(dims, str(dtype), size * itemsize)
+        return described
 
 
 def snake_case(name: str) -> str:
