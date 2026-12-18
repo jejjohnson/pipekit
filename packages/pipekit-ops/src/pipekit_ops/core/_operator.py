@@ -192,7 +192,7 @@ class Operator(ConfigMixin):
     # See `pipekit_ops.core` (Group M).
     _is_stateful: ClassVar[bool] = False
 
-    def __new__(cls, *args: Any, name: str | None = None, **kwargs: Any) -> Self:
+    def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         """Take ``name=`` for an operator with no constructor of its own.
 
         ``Identity(name="skip")`` reaches ``object.__init__``, which ignores
@@ -201,6 +201,7 @@ class Operator(ConfigMixin):
         ``__init__`` (see `__init_subclass__`).
         """
         op = super().__new__(cls)
+        name = kwargs.get("name")
         if name is not None and cls.__init__ is object.__init__:
             _set_name(op, name)
         return op
@@ -213,7 +214,8 @@ class Operator(ConfigMixin):
         the original. ``inspect.signature`` still reads the original
         (``functools.wraps``), so ``get_config`` and the saved state are
         unchanged. A class whose ``__init__`` declares ``name`` itself
-        (`Tap`, `AssertAttr`) keeps its own meaning for it, and a class
+        (`Tap`, `AssertAttr`) or takes ``**kwargs`` (`MergeDims`, whose
+        keywords are dims) keeps its own meaning for it, and a class
         whose ``__init__`` is written after it is created (a dataclass, an
         Equinox module) does not take ``name=``.
         """
@@ -225,7 +227,9 @@ class Operator(ConfigMixin):
             params = inspect.signature(init).parameters
         except (TypeError, ValueError):
             return
-        if "name" in params:
+        if "name" in params or any(
+            p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+        ):
             return
 
         @functools.wraps(init)

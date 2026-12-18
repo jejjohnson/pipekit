@@ -158,3 +158,16 @@ def test_an_operator_with_its_own_name_setting_keeps_it() -> None:
     # its own name is a setting, not a display name: siblings get suffixes
     pipe = Sequential([Tap(print, name="peek"), Tap(print, name="peek")])
     assert list(pipe.named_children()) == ["peek", "peek_1"]
+
+
+def test_an_operator_taking_keywords_keeps_name_as_one_of_them() -> None:
+    class Rename(Operator):
+        def __init__(self, **names: str) -> None:
+            self.names = names
+
+        def _apply(self, x: object) -> object:
+            return x
+
+    op = Rename(name="label", y="lat")
+    assert op.names == {"name": "label", "y": "lat"}
+    assert op.name == "rename"
