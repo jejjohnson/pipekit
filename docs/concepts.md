@@ -155,14 +155,19 @@ out_sig = pipe.compute_output_signature(sig)  # (band, y, x) → (y/2, x/2)
 # Signature((y=128, x=128) float32)
 ```
 
-`Sequential.summary(sig)` walks the pipeline and prints a Keras-style table:
+`pipe.summary(sig, columns=("shape", "dtype", "params"))` walks the pipeline and prints a Keras-style table of each step's output; by default it also shows the carrier, grid, units and fitted values:
 
 ```
-Operator    Input sig                                  Output sig
-----------------------------------------------------------------------------------------
-[0] Reduce  Signature((band=3, y=256, x=256) float32)  Signature((y=256, x=256) float32)
-[1] ISel    Signature((y=256, x=256) float32)          Signature((y=128, x=256) float32)
-[2] ISel    Signature((y=128, x=256) float32)          Signature((y=128, x=128) float32)
+Sequential "sequential"
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━┓
+┃ Operator (type) ┃ Shape       ┃ Dtype ┃ Params ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━┩
+│ reduce (Reduce) │ y=256 x=256 │ f32   │      2 │
+│ i_sel (ISel)    │ y=128 x=256 │ f32   │      2 │
+│ i_sel_1 (ISel)  │ y=128 x=128 │ f32   │      2 │
+└─────────────────┴─────────────┴───────┴────────┘
+ Operators: 3   Params: 6 (6 set)
+ Hash: 37d2ce…54
 ```
 
 The default `compute_output_signature` passes the signature through unchanged, since most operators preserve shape and dtype.

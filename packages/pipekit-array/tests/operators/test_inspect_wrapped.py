@@ -46,3 +46,13 @@ def test_inspect_does_not_restore_labels_a_selection_dropped() -> None:
     )
     info = inspect(ISel(dim="band", index=slice(None, None, -1)), sig)
     assert "band" not in info.out_sig.labels
+
+
+def test_summary_of_a_wrapper_shows_its_own_output() -> None:
+    sig = Signature(dims=(("sample", 10), ("x", 4)))
+    op = BatchAlong(Identity(), 4, "sample", pad="drop")
+    text = op.summary(sig, columns=("shape",), expand_nested=True)
+    wrapper = next(line for line in text.splitlines() if "(BatchAlong)" in line)
+    inner = next(line for line in text.splitlines() if "(Identity)" in line)
+    assert "batch_along (BatchAlong)" in wrapper and "sample=8 x=4" in wrapper
+    assert "inner (Identity)" in inner and "sample=4 x=4" in inner

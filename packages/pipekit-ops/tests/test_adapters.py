@@ -238,7 +238,7 @@ def test_summary_and_signatures_start_from_a_carrier() -> None:
     toy = Toy([[1.0, 2.0, 3.0]], ("y", "x"))
     pipe = Sequential([Halve()])
     assert pipe.compute_output_signature(toy) == Signature(dims=(("y", 1),))
-    assert "(y=1, x=3)" in pipe.summary(toy)
+    assert "│ Toy     │ y=1 " in pipe.summary(toy)
     # the base Operator default reads the carrier too
     assert Operator().compute_output_signature(toy) == signature_of(toy)
 

@@ -389,10 +389,11 @@ def test_summary_lists_nodes_and_outputs():
     x = Input("x")
     g = Graph(inputs={"x": x}, outputs={"y": MeanOver("time")(x)})
     table = g.summary(_cube())
-    assert "[0] MeanOver(x)" in table
-    assert "(time=12, y=64, x=64) float32" in table
-    assert "→ y = [0]" in table
-    assert "(y=64, x=64) float32" in table
+    assert "x (Input)" in table
+    assert "time=12 y=64 x=64" in table
+    assert "mean_over (MeanOver)" in table
+    assert "→ y" in table
+    assert "y=64 x=64" in table
 
 
 def test_a_graph_reports_no_single_signature_inside_a_pipeline():

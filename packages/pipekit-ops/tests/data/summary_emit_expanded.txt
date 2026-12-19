@@ -1,0 +1,14 @@
+Sequential "emit_ch4_retrieval"
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━┳━━━━━━━━┓
+┃ Operator (type)                ┃ Carrier  ┃ Shape                      ┃ Dtype ┃ Grid            ┃ Units ┃ Params ┃ Fitted ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━╇━━━━━━━━┩
+│ preprocess (Sequential)        │ GeoArray │ band=246 y=1310 x=1290     │ f32   │ EPSG:32611 60 m │ L     │      5 │      — │
+│ ├─ rescale (Rescale)           │ GeoSwath │ band=285 row=1280 col=1242 │ f32   │ swath           │ L     │      2 │      — │
+│ ├─ bad_bands (BadBandMask)     │ GeoSwath │ band=246 row=1280 col=1242 │ f32   │ swath           │ L     │      1 │      — │
+│ └─ regrid (Regrid)             │ GeoArray │ band=246 y=1310 x=1290     │ f32   │ EPSG:32611 60 m │ L     │      2 │      — │
+│ interpolate (Interpolate)      │ GeoArray │ band=246 y=1310 x=1290     │ f32   │ EPSG:32611 60 m │ L     │      2 │      — │
+│ matched_filter (MatchedFilter) │ GeoArray │ band=1 y=1310 x=1290       │ f32   │ EPSG:32611 60 m │ ppm·m │      3 │ 60,762 │
+│ threshold (Threshold)          │ GeoArray │ band=1 y=1310 x=1290       │ bool  │ EPSG:32611 60 m │ —     │      1 │      — │
+└────────────────────────────────┴──────────┴────────────────────────────┴───────┴─────────────────┴───────┴────────┴────────┘
+ Operators: 6 in 1 group   Params: 11 (3 set)   Fitted: 60,762 values (474.7 KiB)
+ Backends: dask, jax, numpy   Hash: 28f370…5a

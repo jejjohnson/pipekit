@@ -117,17 +117,22 @@ from pipekit_ops import Signature
 # the cube's dims, sizes and dtype, without its data
 sizes = (("time", 12), ("band", 4), ("y", 64), ("x", 64))
 signature = Signature(dims=sizes, dtype="float32")
-print(seasonal_change.summary(signature))
+print(seasonal_change.summary(signature, columns=("shape", "dtype", "params")))
 ```
 
 This prints
 
 ```text
-Operator     Input sig                                         Output sig
---------------------------------------------------------------------------------------------------------------
-[0] Coarsen  Signature((time=12, band=4, y=64, x=64) float32)  Signature((time=4, band=4, y=64, x=64) float32)
-[1] Diff     Signature((time=4, band=4, y=64, x=64) float32)   Signature((time=3, band=4, y=64, x=64) float32)
-[2] Reduce   Signature((time=3, band=4, y=64, x=64) float32)   Signature((time=3, band=4) float32)
+Sequential "sequential"
+┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━┓
+┃ Operator (type)   ┃ Shape                   ┃ Dtype ┃ Params ┃
+┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━┩
+│ coarsen (Coarsen) │ time=4 band=4 y=64 x=64 │ f32   │      3 │
+│ diff (Diff)       │ time=3 band=4 y=64 x=64 │ f32   │      3 │
+│ reduce (Reduce)   │ time=3 band=4           │ f32   │      2 │
+└───────────────────┴─────────────────────────┴───────┴────────┘
+ Operators: 3   Params: 8 (5 set)
+ Hash: 5493ec…f5
 ```
 
 that is, four seasons from twelve months, three changes from four seasons, and the pixels averaged away. [Concepts](../concepts.md) has more on shape inference, and on the `None` a step returns when it cannot track a shape.

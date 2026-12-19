@@ -36,7 +36,7 @@ import inspect
 import math
 import re
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
@@ -70,6 +70,11 @@ Carrier = Any
 STATE_RECORDS: ContextVar[list[tuple[dict[str, Any], Operator]] | None] = ContextVar(
     "STATE_RECORDS", default=None
 )
+
+
+#: Printers that `pipekit_ops.display` installs when it is imported, by name
+#: (``"summary"``): core comes before display, so it cannot import them.
+PRINTERS: dict[str, Callable[..., Any]] = {}
 
 
 class _Missing:
@@ -487,6 +492,37 @@ class Operator(ConfigMixin):
             elif isinstance(value, (list, tuple)):
                 found.extend(v for v in value if isinstance(v, Operator))
         return tuple(found)
+
+    def summary(
+        self,
+        input_signature: Any = None,
+        *,
+        expand_nested: bool = False,
+        columns: Sequence[str] | None = None,
+        line_length: int | None = None,
+        print_fn: Callable[[str], Any] | None = None,
+    ) -> str:
+        """A Keras-style summary table of this operator and its steps.
+
+        One row per step with its name and type, what it gives (carrier,
+        shape, dtype, grid, units), its parameter count and its fitted
+        values; a footer with the totals, the backends and the hash. Nothing
+        runs: signatures are carried through `compute_output_signature`.
+        See `pipekit_ops.display.summary` for the arguments.
+
+        Example:
+            >>> from pipekit_ops import Identity, Sequential
+            >>> print(Sequential({"skip": Identity()}).summary().splitlines()[0])
+            Sequential "sequential"
+        """
+        options: dict[str, Any] = {
+            "expand_nested": expand_nested,
+            "line_length": line_length,
+            "print_fn": print_fn,
+        }
+        if columns is not None:
+            options["columns"] = columns
+        return PRINTERS["summary"](self, input_signature, **options)
 
     def fitted_state(self) -> dict[str, FittedAttr]:
         """What the operator has learned: each fitted attribute's shape and dtype.

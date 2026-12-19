@@ -102,8 +102,11 @@ pk.loads(pk.dumps(Scale(2.0)))  # → Scale(factor=2.0)
 Apply operators left to right. It checks at construction that every item is
 an operator and that a `_terminal` one comes last; `|` flattens, so
 `(a | b) | c` and `a | (b | c)` are the same three steps. It has `len`,
-indexing and slicing, a Keras-style `summary(signature)` and a `describe()`
-tree, and the empty `Sequential` is the identity.
+indexing and slicing, a `describe()` tree, and the empty `Sequential` is the
+identity. Every operator has a Keras-style `summary(signature)`: one row per
+step with its output's carrier, shape, dtype, grid and units, its parameter
+count and its fitted values, then the totals; `expand_nested=True` opens
+nested containers into a tree and `columns=` picks the columns.
 
 ```python
 from pipekit_ops import Sequential, Signature
@@ -114,12 +117,18 @@ len(pipe)  # → 3
 pipe[1:]  # → Sequential([Scale(factor=2.0), Scale(factor=3.0)])
 Sequential([])(7)  # → 7
 
-print(pipe.summary(Signature(dims=(("y", 4), ("x", 4)), dtype="float32")))
-# Operator   Input sig                      Output sig
-# -----------------------------------------------------------------------
-# [0] Scale  Signature((y=4, x=4) float32)  Signature((y=4, x=4) float32)
-# [1] Scale  Signature((y=4, x=4) float32)  Signature((y=4, x=4) float32)
-# [2] Scale  Signature((y=4, x=4) float32)  Signature((y=4, x=4) float32)
+sig = Signature(dims=(("y", 4), ("x", 4)), dtype="float32")
+print(pipe.summary(sig, columns=("shape", "dtype", "params")))
+# Sequential "sequential"
+# ┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━┳━━━━━━━━┓
+# ┃ Operator (type) ┃ Shape   ┃ Dtype ┃ Params ┃
+# ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━╇━━━━━━━━┩
+# │ scale (Scale)   │ y=4 x=4 │ f32   │      1 │
+# │ scale_1 (Scale) │ y=4 x=4 │ f32   │      1 │
+# │ scale_2 (Scale) │ y=4 x=4 │ f32   │      1 │
+# └─────────────────┴─────────┴───────┴────────┘
+#  Operators: 3   Params: 3 (3 set)
+#  Hash: 6b30ce…5d
 ```
 
 Steps have names, for people reading a summary or a diagram. Every operator
@@ -400,11 +409,18 @@ class MeanOver(Operator):
 
 x = Input("x")
 g = Graph(inputs={"x": x}, outputs={"climatology": MeanOver("time")(x)})
-print(g.summary(sig))
-# Node                 Input sig                        Output sig
-# ----------------------------------------------------------------
-# [0] MeanOver(x)      (time=12, y=256, x=256) float32  (y=256, x=256) float32
-# → climatology = [0]                                   (y=256, x=256) float32
+print(g.summary(sig, columns=("shape", "dtype")))
+# Graph "graph"
+# ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━┓
+# ┃ Node (type)          ┃ Shape               ┃ Dtype ┃ Connected to ┃
+# ┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━┩
+# │ x (Input)            │ time=12 y=256 x=256 │ f32   │ —            │
+# │ mean_over (MeanOver) │ y=256 x=256         │ f32   │ x            │
+# ├──────────────────────┼─────────────────────┼───────┼──────────────┤
+# │ → climatology        │ y=256 x=256         │ f32   │ mean_over    │
+# └──────────────────────┴─────────────────────┴───────┴──────────────┘
+#  Operators: 1   Params: 1 (1 set)
+#  Hash: 58f828…3b
 ```
 
 The payoff grows as the operators you write (and domain libraries) declare
