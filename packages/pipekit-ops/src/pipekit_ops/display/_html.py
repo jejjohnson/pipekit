@@ -114,9 +114,8 @@ def html(op: Any, input_signature: Any = None) -> str:
     info = inspect(op, input_signature)
     fallback = summary(op, input_signature, color=False)
     params, changed = _params(info)
-    values, _ = _fitted(info)
     meta = [f"{params} params ({changed} set)"]
-    if values:
+    if info.is_fitted:  # every step that learns has learned, not just one
         meta.append("fitted ✓")
     title = (
         f'<div class="pk-title">{_esc(info.type)} "{_esc(info.name)}" '
@@ -138,11 +137,10 @@ def html(op: Any, input_signature: Any = None) -> str:
 
 def _children(info: OpInfo) -> str:
     """The steps inside a container: in order, or side by side when parallel."""
-    # only a graph (or a subclass of one) names its outputs
-    if info.type == "Graph" or info.outputs:
+    if info.kind == "graph":
         return _graph(info)
     steps = [child for child in info.children if child.type != "Input"]
-    if info.type != "Sequential" and len(steps) > 1:
+    if info.kind != "sequential" and len(steps) > 1:
         return '<div class="pk-row">' + "".join(_step(c) for c in steps) + "</div>"
     parts: list[str] = []
     for i, child in enumerate(steps):

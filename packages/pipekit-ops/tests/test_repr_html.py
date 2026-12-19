@@ -149,3 +149,26 @@ def test_a_graph_subclass_renders_as_a_graph() -> None:
     x = Input("x")
     mine = html(MyGraph(inputs={"x": x}, outputs={"out": Identity()(x)}), SCENE)
     assert "→ out ← identity" in mine  # the graph's named output
+
+
+def test_the_fitted_badge_waits_for_every_step_that_learns() -> None:
+    from pipekit_ops import Sequential
+
+    from ._emit_mock import MatchedFilter
+
+    pipe = Sequential([MatchedFilter().fit(None), MatchedFilter()])
+    assert pipe.is_fitted is False
+    assert "fitted ✓" not in html(pipe)
+    pipe[1].fit(None)
+    assert "fitted ✓" in html(pipe)
+
+
+def test_a_sequential_subclass_renders_in_order() -> None:
+    from pipekit_ops import Sequential
+
+    class Pipeline(Sequential):
+        pass
+
+    mine = html(Pipeline({"a": Identity(), "b": Identity()}))
+    plain = html(Sequential({"a": Identity(), "b": Identity()}))
+    assert ('class="pk-row"' in mine) == ('class="pk-row"' in plain)
