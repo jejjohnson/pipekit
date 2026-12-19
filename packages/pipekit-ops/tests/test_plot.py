@@ -199,3 +199,17 @@ def test_deeply_nested_frames_stay_inside_the_svg() -> None:
         x = float(el.get("x", "0"))
         assert x >= 0
         assert x + float(el.get("width", "0")) <= width
+
+
+def test_a_long_cluster_label_fits_its_frame_and_the_svg() -> None:
+    name = "a_very_long_descriptive_preprocessing_stage_name"
+    op = pk.Sequential({name: pk.Sequential({"a": pk.Identity()})})
+    root = ET.fromstring(pk.plot(op, expand_nested=True))
+    ns = "{http://www.w3.org/2000/svg}"
+    _, _, width, _ = (float(v) for v in root.get("viewBox", "").split())
+    frame = next(r for r in root.iter(f"{ns}rect") if r.get("class") == "cluster")
+    label = f"{name} · Sequential"
+    needed = len(label) * 7.0
+    right = float(frame.get("x", "0")) + float(frame.get("width", "0"))
+    assert float(frame.get("width", "0")) >= needed
+    assert right <= width

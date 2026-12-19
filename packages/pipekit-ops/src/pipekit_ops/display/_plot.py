@@ -527,6 +527,10 @@ def _frames(
         y0 = min(y for _, y, _, _ in parts) - _BAND
         x1 = max(x + w for x, _, w, _ in parts) + _FRAME
         y1 = max(y + h for _, y, _, h in parts) + _FRAME
+        # wide enough for its label, ``name · Type``
+        cluster = diagram.clusters[cid]
+        label = len(f"{cluster.name} · {cluster.type}") * _CHAR + 12
+        x1 = max(x1, x0 + label)
         frames[cid] = (x0, y0, x1 - x0, y1 - y0)
     return frames
 
