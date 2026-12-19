@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from pipekit_array import ApplyAlong
-from pipekit_ops import AssertSignature, QCError, Signature, inspect
+from pipekit_array import ApplyAlong, BatchAlong, Reduce
+from pipekit_ops import AssertSignature, Identity, QCError, Signature, inspect
 
 
 def test_apply_along_with_an_inner_assertion_inspects() -> None:
@@ -12,7 +12,24 @@ def test_apply_along_with_an_inner_assertion_inspects() -> None:
     op = ApplyAlong(AssertSignature("y x"), dim="time")
     info = inspect(op, sig)
     assert info.out_sig is not None
-    assert info.children[0].in_sig is None  # the slice it gets is not known here
+    child = info.children[0]
+    assert child.in_sig.dims == (("y", 2), ("x", 2))  # one slice along time
+
+
+def test_apply_along_records_what_its_child_sees() -> None:
+    sig = Signature(dims=(("time", 3), ("band", 2), ("x", 4)))
+    info = inspect(ApplyAlong(Reduce("sum", dim="band"), dim="time"), sig)
+    child = info.children[0]
+    assert child.in_sig.dims == (("band", 2), ("x", 4))
+    assert child.out_sig.dims == (("x", 4),)
+    assert info.out_sig.dims == (("time", 3), ("x", 4))
+
+
+@pytest.mark.parametrize(("pad", "chunk"), [("drop", 4), ("last", 4), ("none", 4)])
+def test_batch_along_records_one_chunk(pad: str, chunk: int) -> None:
+    sig = Signature(dims=(("sample", 10), ("x", 4)))
+    info = inspect(BatchAlong(Identity(), 4, "sample", pad=pad), sig)
+    assert info.children[0].in_sig.dims == (("sample", chunk), ("x", 4))
 
 
 def test_a_real_mismatch_still_raises() -> None:

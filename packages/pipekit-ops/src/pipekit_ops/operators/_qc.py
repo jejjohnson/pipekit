@@ -70,6 +70,8 @@ class Quarantine(Operator):
         )
     """
 
+    hands_input_to_children: ClassVar[bool] = True
+
     forbid_in_yaml: ClassVar[bool] = True
     __config_mixin_auto__ = False
 

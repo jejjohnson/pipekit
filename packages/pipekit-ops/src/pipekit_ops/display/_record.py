@@ -219,24 +219,27 @@ def _record(op: Operator, name: str, path: str, in_sig: Any) -> OpInfo:
         info.out_sig = sig
         return info
     for key, child in op.named_children().items():
-        info.children.append(_wrapped(child, key, _join(path, key), in_sig))
+        info.children.append(_wrapped(op, child, key, _join(path, key), in_sig))
     info.out_sig = _output(op, in_sig)
     return info
 
 
-def _wrapped(child: Operator, key: str, path: str, in_sig: Any) -> OpInfo:
+def _wrapped(
+    owner: Operator, child: Operator, key: str, path: str, in_sig: Any
+) -> OpInfo:
     """The record of a child of a container other than `Sequential` or `Graph`.
 
     Such a container may hand its child something other than its own input
-    (`ApplyAlong` passes a slice), so the child is read with the container's
-    input when that fits and with an unknown input when it does not. The
-    container's own `compute_output_signature` still raises for a real
-    mismatch.
+    (`ApplyAlong` passes a slice, `Map` an item), so the child is read with
+    what ``owner.child_signature`` says it sees, and with an unknown input
+    when that does not fit. The container's own `compute_output_signature`
+    still raises for a real mismatch.
     """
+    sig = owner.child_signature(key, in_sig)
     try:
-        return _record(child, key, path, in_sig)
+        return _record(child, key, path, sig)
     except Exception:
-        if in_sig is None:
+        if sig is None:
             raise
         return _record(child, key, path, None)
 

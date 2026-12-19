@@ -62,6 +62,8 @@ class Branch(Operator):
         )
     """
 
+    hands_input_to_children: ClassVar[bool] = True
+
     forbid_in_yaml: ClassVar[bool] = True
     __config_mixin_auto__ = False
 
@@ -132,6 +134,8 @@ class When(Operator):
         'When'
     """
 
+    hands_input_to_children: ClassVar[bool] = True
+
     __config_mixin_auto__ = False
 
     def __init__(
@@ -196,6 +200,8 @@ class Switch(Operator):
             default=Identity(),
         )
     """
+
+    hands_input_to_children: ClassVar[bool] = True
 
     forbid_in_yaml: ClassVar[bool] = True
     __config_mixin_auto__ = False
@@ -264,6 +270,8 @@ class Try(Operator):
             on=(IOError, FileNotFoundError),
         )
     """
+
+    hands_input_to_children: ClassVar[bool] = True
 
     __config_mixin_auto__ = False
 
@@ -342,6 +350,8 @@ class Coalesce(Operator):
         )
     """
 
+    hands_input_to_children: ClassVar[bool] = True
+
     forbid_in_yaml: ClassVar[bool] = True
     __config_mixin_auto__ = False
 
@@ -419,6 +429,8 @@ class Retry(Operator):
             on=(ConnectionError, TimeoutError),
         )
     """
+
+    hands_input_to_children: ClassVar[bool] = True
 
     __config_mixin_auto__ = False
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import numpy as np
 import pytest
@@ -170,6 +171,21 @@ def test_nested_operators_are_children_not_params() -> None:
     assert [p.name for p in info.params if p.name == "op"] == []
     assert [c.type for c in info.children] == ["Rescale"]
     assert info.children[0].in_sig == SCENE
+
+
+class _EachItem(Operator):
+    """A wrapper that hands its child something other than its input."""
+
+    def __init__(self, inner: Operator) -> None:
+        self.inner = inner
+
+    def _apply(self, x: Any) -> Any:
+        return [self.inner(item) for item in x]
+
+
+def test_a_wrapper_that_does_not_say_it_passes_its_input_gives_an_unknown() -> None:
+    info = inspect(_EachItem(Rescale(scale=3.0)), SCENE)
+    assert info.children[0].in_sig is None
 
 
 def test_a_nested_sequential_inside_a_graph_round_trips_through_json() -> None:

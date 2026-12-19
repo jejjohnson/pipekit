@@ -85,6 +85,8 @@ class Cache(Operator):
         {'id': 'a', 'cloud': 3}
     """
 
+    hands_input_to_children: ClassVar[bool] = True
+
     traceable: ClassVar[bool] = False
     __config_mixin_auto__ = False
     __config_exclude__ = ("hits", "misses")

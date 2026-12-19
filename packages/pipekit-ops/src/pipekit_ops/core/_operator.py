@@ -189,6 +189,9 @@ class Operator(ConfigMixin):
     _terminal: ClassVar[bool] = False
     backends: ClassVar[tuple[str, ...] | None] = None
     traceable: ClassVar[bool] = True
+    # True on a wrapper that calls each child on its own input (`Cache`,
+    # `Retry`, `Branch`, …); `child_signature` reads it.
+    hands_input_to_children: ClassVar[bool] = False
     # Stateful-pipeline marker — `StatefulOperator` overrides to True; the
     # `Sequential` plumbing reads this to decide whether to thread state.
     # See `pipekit_ops.core` (Group M).
@@ -410,6 +413,27 @@ class Operator(ConfigMixin):
         libraries can thread their own signature types.
         """
         return signature_of(input_signature)
+
+    def child_signature(self, key: str, input_signature: Any) -> Any:
+        """The signature this operator hands its child ``key``, or ``None``.
+
+        `pipekit_ops.inspect` (and so ``summary``, the repr card and
+        ``plot``) reads each child of a wrapper with it. The default is
+        the wrapper's own input when ``hands_input_to_children`` is set,
+        and unknown otherwise: a wrapper may hand its child a slice, an
+        item or a chunk. A wrapper that changes what its child sees
+        overrides this (``ApplyAlong`` drops the dim it maps over).
+
+        Args:
+            key: The child's name, as in `named_children`.
+            input_signature: The signature reaching this operator.
+
+        Example:
+            >>> from pipekit_ops import Identity, Retry
+            >>> Retry(Identity()).child_signature("op", "sig")
+            'sig'
+        """
+        return input_signature if self.hands_input_to_children else None
 
     def open(self) -> None:
         """Acquire what this operator holds for a run. The default does nothing.

@@ -139,6 +139,8 @@ class Timeout(Operator):
         5
     """
 
+    hands_input_to_children: ClassVar[bool] = True
+
     traceable: ClassVar[bool] = False
     __config_mixin_auto__ = False
 
@@ -275,6 +277,8 @@ class RateLimit(Operator):
         >>> Retry(read, attempts=2, base_delay=0.0, on=(OSError,))(4)
         4
     """
+
+    hands_input_to_children: ClassVar[bool] = True
 
     traceable: ClassVar[bool] = False
     __config_mixin_auto__ = False
@@ -512,6 +516,8 @@ class Deadline(Operator):
         True
     """
 
+    hands_input_to_children: ClassVar[bool] = True
+
     traceable: ClassVar[bool] = False
     __config_exclude__ = ("clock",)
 
@@ -590,6 +596,8 @@ class StopOnSignal(Operator):
         >>> signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
         True
     """
+
+    hands_input_to_children: ClassVar[bool] = True
 
     traceable: ClassVar[bool] = False
     __config_mixin_auto__ = False

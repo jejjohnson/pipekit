@@ -13,7 +13,7 @@ See master plan Report 2, Group F.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from pipekit_ops.core._operator import Operator, nested_config, require_operator
 
@@ -41,6 +41,8 @@ class Fanout(Operator):
         out = rgb(image)
         # {"red": ..., "green": ..., "blue": ...}
     """
+
+    hands_input_to_children: ClassVar[bool] = True
 
     __config_mixin_auto__ = False  # custom config — nested operators
 
