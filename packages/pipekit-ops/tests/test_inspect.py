@@ -10,6 +10,7 @@ import pytest
 from pipekit_ops import (
     AssertSignature,
     Cache,
+    Fanout,
     FittedAttr,
     Graph,
     Identity,
@@ -255,3 +256,9 @@ def test_a_graph_inside_a_sequential_hands_on_a_dict() -> None:
     info = inspect(Sequential([graph, Identity()]), sig)
     assert info.children[1].in_sig is None
     assert info.out_sig is None
+
+
+def test_a_wrapped_child_that_rejects_its_input_raises() -> None:
+    sig = Signature(dims=(("x", 4),))
+    with pytest.raises(QCError):
+        inspect(Fanout({"bad": AssertSignature("y")}), sig)

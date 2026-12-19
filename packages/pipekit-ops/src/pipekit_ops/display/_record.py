@@ -231,17 +231,10 @@ def _wrapped(
 
     Such a container may hand its child something other than its own input
     (`ApplyAlong` passes a slice, `Map` an item), so the child is read with
-    what ``owner.child_signature`` says it sees, and with an unknown input
-    when that does not fit. The container's own `compute_output_signature`
-    still raises for a real mismatch.
+    what ``owner.child_signature`` says it sees. A child that rejects that
+    signature raises, as a step of a `Sequential` does.
     """
-    sig = owner.child_signature(key, in_sig)
-    try:
-        return _record(child, key, path, sig)
-    except Exception:
-        if sig is None:
-            raise
-        return _record(child, key, path, None)
+    return _record(child, key, path, owner.child_signature(key, in_sig))
 
 
 def _graph(graph: Graph, info: OpInfo, given: Any) -> None:
