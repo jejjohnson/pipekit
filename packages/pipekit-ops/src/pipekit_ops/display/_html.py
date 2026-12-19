@@ -138,7 +138,8 @@ def html(op: Any, input_signature: Any = None) -> str:
 
 def _children(info: OpInfo) -> str:
     """The steps inside a container: in order, or side by side when parallel."""
-    if info.type == "Graph":
+    # only a graph (or a subclass of one) names its outputs
+    if info.type == "Graph" or info.outputs:
         return _graph(info)
     steps = [child for child in info.children if child.type != "Input"]
     if info.type != "Sequential" and len(steps) > 1:

@@ -138,3 +138,14 @@ def test_a_root_container_shows_its_own_settings() -> None:
     page = html(Cache(Identity(), store="scratch"))
     view = page.split('class="pk-view"', 1)[1]
     assert "store" in view and "scratch" in view
+
+
+def test_a_graph_subclass_renders_as_a_graph() -> None:
+    from pipekit_ops import Graph, Input
+
+    class MyGraph(Graph):
+        pass
+
+    x = Input("x")
+    mine = html(MyGraph(inputs={"x": x}, outputs={"out": Identity()(x)}), SCENE)
+    assert "→ out ← identity" in mine  # the graph's named output
