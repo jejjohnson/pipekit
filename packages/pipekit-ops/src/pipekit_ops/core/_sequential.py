@@ -274,7 +274,7 @@ class Sequential(Operator):
         if keyed or any("_explicit_name" in op.__dict__ for op in self.operators):
             steps = self.named_children().items()
             # each key names its step, so the step's own name= is left out
-            inner = ", ".join(f"{key!r}: {op._repr(named=False)}" for key, op in steps)
+            inner = ", ".join(f"{key!r}: {_unnamed_repr(op)}" for key, op in steps)
             return f"Sequential({{{inner}}}{tail})"
         inner = ", ".join(repr(op) for op in self.operators)
         return f"Sequential([{inner}]{tail})"
@@ -321,3 +321,15 @@ class Sequential(Operator):
                 lines.append(f"{pad}  {op!r},")
         lines.append(f"{pad}])")
         return "\n".join(lines)
+
+
+def _unnamed_repr(op: Operator) -> str:
+    """``op``'s repr without its ``name=``, for a step printed under its key.
+
+    A class with its own ``__repr__`` (``AllOf(EveryN(2), EveryN(3))``)
+    keeps it, since only that form rebuilds it; those print no ``name=``.
+    """
+    cls = type(op)
+    if cls._repr is Operator._repr and cls.__repr__ is not Operator.__repr__:
+        return repr(op)
+    return op._repr(named=False)

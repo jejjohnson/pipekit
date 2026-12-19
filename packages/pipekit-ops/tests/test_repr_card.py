@@ -169,3 +169,13 @@ def test_a_shared_named_step_prints_a_repr_that_rebuilds() -> None:
         assert list(rebuilt.named_children()) == list(pipe.named_children())
     joined = shared | shared
     assert list(eval(repr(joined)).named_children()) == ["same", "same_1"]
+
+
+def test_a_keyed_step_keeps_its_own_repr() -> None:
+    from pipekit_ops import AllOf, EveryN, Sequential
+
+    pipe = Sequential({"due": AllOf(EveryN(2), EveryN(3))})
+    text = repr(pipe)
+    assert "AllOf(EveryN(" in text
+    rebuilt = eval(text, {"AllOf": AllOf, "EveryN": EveryN, "Sequential": Sequential})
+    assert repr(rebuilt) == text
