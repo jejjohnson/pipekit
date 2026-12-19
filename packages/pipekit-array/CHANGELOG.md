@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.6](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.5...pipekit-array-v0.3.6) (2026-12-19)
+
+
+### Features
+
+* **ops:** a Keras-style summary() for any operator ([#467](https://github.com/jejjohnson/pipekit/issues/467)) ([c96b32e](https://github.com/jejjohnson/pipekit/commit/c96b32eec83b10e56c1d1eab4634c334af0240ad))
+* **ops:** fitted_state(), the learned attributes of an operator ([#464](https://github.com/jejjohnson/pipekit/issues/464)) ([e7db949](https://github.com/jejjohnson/pipekit/commit/e7db9492dda750fac4e195fdc98f6e48038d5995))
+* **ops:** inspect(op, signature), a JSON-able record of an operator tree ([#466](https://github.com/jejjohnson/pipekit/issues/466)) ([d2c82ad](https://github.com/jejjohnson/pipekit/commit/d2c82ad3bb451055ce2b6f1156cb00394a9d55c0))
+* **ops:** signature carries the carrier kind and display extras ([#465](https://github.com/jejjohnson/pipekit/issues/465)) ([dcc529d](https://github.com/jejjohnson/pipekit/commit/dcc529df8a0832d3623a126a7a53f4c7de98698f))
+
 ## [0.3.5](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.4...pipekit-array-v0.3.5) (2026-12-11)
 
 
