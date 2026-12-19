@@ -150,6 +150,10 @@ still rebuilds it; `pk.set_display(changed_only=False)` shows every setting.
 In IPython a pipeline prints across lines with each step under its name, and
 `op.card()` lists every parameter of every step with its type, value, whether
 it was set, its docstring description and any fitted attributes.
+In Jupyter a pipeline renders as nested boxes you can open and close, with
+its signature chips, its set parameters highlighted and copy buttons on the
+values; where the notebook strips styles, the text summary shows instead.
+`pk.set_display(style="text")` turns the HTML view off.
 
 ### `Graph`, `Input` and `Node`
 

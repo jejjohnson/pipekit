@@ -696,6 +696,16 @@ class Operator(ConfigMixin):
         """IPython's form: nested pipelines across lines, as PyTorch prints them."""
         printer.text(PRINTERS["pretty"](self) if "pretty" in PRINTERS else repr(self))
 
+    def _repr_html_(self) -> str | None:
+        """The notebook view: folding steps, parameter tables, fitted state.
+
+        ``None`` (so the notebook prints the text form) after
+        ``pipekit_ops.set_display(style="text")``.
+        """
+        if DISPLAY["style"] != "html" or "html" not in PRINTERS:
+            return None
+        return PRINTERS["html"](self)
+
     def card(self) -> str:
         """Every parameter of this operator, and of every operator inside it.
 
