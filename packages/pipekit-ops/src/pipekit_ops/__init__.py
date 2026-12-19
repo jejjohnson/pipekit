@@ -92,6 +92,7 @@ from pipekit_ops.display import (
     OpInfo,
     ParamInfo,
     inspect,
+    set_display,
     summary,
 )
 from pipekit_ops.execution import (
@@ -326,6 +327,7 @@ __all__ = [
     "register_lazy_adapter",
     "register_signature_reader",
     "report_move",
+    "set_display",
     "signature_of",
     "store_scope",
     "summary",

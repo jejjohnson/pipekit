@@ -256,10 +256,28 @@ class Sequential(Operator):
         return Sequential._joined(self, other)
 
     def __repr__(self) -> str:
+        """``Sequential([...])``, or ``Sequential({name: step})`` when steps are named.
+
+        Named steps print under their names, each without its own
+        ``name=``, so a shared named step held twice still rebuilds.
+        """
+        return self._repr(named=True)
+
+    def _repr(self, *, named: bool) -> str:
+        tail = ""
+        explicit = self.__dict__.get("_explicit_name")
+        if explicit is not None and named:
+            tail = f", name={explicit!r}"
         if not self.operators:
-            return "Sequential([])"
+            return f"Sequential([]{tail})"
+        keyed = any(key is not None for key in self.step_keys())
+        if keyed or any("_explicit_name" in op.__dict__ for op in self.operators):
+            steps = self.named_children().items()
+            # each key names its step, so the step's own name= is left out
+            inner = ", ".join(f"{key!r}: {_unnamed_repr(op)}" for key, op in steps)
+            return f"Sequential({{{inner}}}{tail})"
         inner = ", ".join(repr(op) for op in self.operators)
-        return f"Sequential([{inner}])"
+        return f"Sequential([{inner}]{tail})"
 
     def __len__(self) -> int:
         return len(self.operators)
@@ -303,3 +321,15 @@ class Sequential(Operator):
                 lines.append(f"{pad}  {op!r},")
         lines.append(f"{pad}])")
         return "\n".join(lines)
+
+
+def _unnamed_repr(op: Operator) -> str:
+    """``op``'s repr without its ``name=``, for a step printed under its key.
+
+    A class with its own ``__repr__`` (``AllOf(EveryN(2), EveryN(3))``)
+    keeps it, since only that form rebuilds it; those print no ``name=``.
+    """
+    cls = type(op)
+    if cls._repr is Operator._repr and cls.__repr__ is not Operator.__repr__:
+        return repr(op)
+    return op._repr(named=False)

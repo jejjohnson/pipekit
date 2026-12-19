@@ -17,7 +17,7 @@ from typing import Any
 
 from pipekit_ops.carriers import Signature, signature_of
 from pipekit_ops.core import FittedAttr, Graph, Operator, Sequential
-from pipekit_ops.core._operator import unique_names
+from pipekit_ops.core._operator import same_value, unique_names
 from pipekit_ops.saving import pipeline_hash
 
 
@@ -38,6 +38,8 @@ class ParamInfo:
         required: True when the constructor gives no default.
         description: The parameter's line in the docstring's ``Args``
             section, or ``None``.
+        annotation: The constructor's annotation for it, as written
+            (``"float | None"``), or ``None``.
     """
 
     name: str
@@ -46,6 +48,7 @@ class ParamInfo:
     changed: bool = False
     required: bool = False
     description: str | None = None
+    annotation: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """A JSON-able dict; a value JSON cannot hold becomes its repr."""
@@ -56,6 +59,7 @@ class ParamInfo:
             "changed": self.changed,
             "required": self.required,
             "description": self.description,
+            "annotation": self.annotation,
         }
 
     @classmethod
@@ -366,12 +370,22 @@ def _params(op: Operator) -> list[ParamInfo]:
                 name=key,
                 value=value,
                 default=default,
-                changed=not has_default or not _same(value, default),
+                changed=not has_default or not same_value(value, default),
                 required=not has_default,
                 description=described.get(key),
+                annotation=_annotation(param),
             )
         )
     return params
+
+
+def _annotation(param: _inspect.Parameter | None) -> str | None:
+    """A parameter's annotation as written, or ``None``."""
+    if param is None or param.annotation is param.empty:
+        return None
+    if isinstance(param.annotation, str):
+        return param.annotation
+    return getattr(param.annotation, "__name__", None) or repr(param.annotation)
 
 
 def _holds_operator(value: Any) -> bool:
@@ -385,18 +399,6 @@ def _holds_operator(value: Any) -> bool:
     if isinstance(value, list | tuple):
         return any(_holds_operator(v) for v in value)
     return False
-
-
-def _same(value: Any, default: Any) -> bool:
-    """Whether a config value equals a default (a tuple default and a list agree)."""
-    if isinstance(value, list | tuple) and isinstance(default, list | tuple):
-        return len(value) == len(default) and all(
-            _same(a, b) for a, b in zip(value, default, strict=True)
-        )
-    try:
-        return bool(value == default)
-    except Exception:  # an array compares elementwise
-        return value is default
 
 
 _ARG = re.compile(r"^(\s*)(\*{0,2}\w+)(?:\s*\([^)]*\))?:\s*(.*)$")

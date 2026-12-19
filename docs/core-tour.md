@@ -144,6 +144,13 @@ list(pipe.named_children())  # → ['half', 'grow', 'triple']
 pipe["grow"]  # → Scale(factor=2.0)
 ```
 
+A repr shows only the settings that differ from their defaults, as
+scikit-learn does, so a long pipeline stays readable and `eval(repr(op))`
+still rebuilds it; `pk.set_display(changed_only=False)` shows every setting.
+In IPython a pipeline prints across lines with each step under its name, and
+`op.card()` lists every parameter of every step with its type, value, whether
+it was set, its docstring description and any fitted attributes.
+
 ### `Graph`, `Input` and `Node`
 
 For flows that branch and merge, with several inputs and named outputs.
