@@ -259,3 +259,24 @@ def test_a_graph_subclass_is_drawn_as_a_graph() -> None:
     graph = MyGraph(inputs={"x": x}, outputs={"out": pk.Identity()(x)})
     diagram = _diagram(inspect(graph, SCENE), expand=False)
     assert any(b.kind == "output" for b in diagram.boxes.values())
+
+
+def test_a_sequential_subclass_is_drawn_as_a_chain() -> None:
+    class Pipeline(pk.Sequential):
+        pass
+
+    diagram = _diagram(
+        inspect(Pipeline({"a": pk.Identity(), "b": pk.Identity()})), expand=False
+    )
+    names = {bid: box.name for bid, box in diagram.boxes.items()}
+    assert {(names[s], names[t]) for s, t in diagram.edges} == {("a", "b")}
+
+
+def test_a_long_title_fits_the_svg() -> None:
+    name = (
+        "a_very_long_name_for_a_pipeline_that_describes_its_whole_processing_workflow"
+    )
+    op = pk.Sequential({"a": pk.Identity()}, name=name)
+    root = ET.fromstring(pk.plot(op))
+    _, _, width, _ = (float(v) for v in root.get("viewBox", "").split())
+    assert width >= 16 + len(f"{name} (Sequential)") * 7.0

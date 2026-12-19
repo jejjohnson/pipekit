@@ -114,7 +114,7 @@ def _diagram(info: OpInfo, expand: bool) -> Diagram:
     diagram = Diagram(title=f"{info.name} ({info.type})")
     if _is_graph(info):
         _add_graph(diagram, info, None, [], expand)
-    elif info.type == "Sequential":
+    elif _is_chain(info):
         _add_chain(diagram, info, None, [], expand)
     elif info.children:
         _add_parallel(diagram, info, None, [], expand)
@@ -125,8 +125,13 @@ def _diagram(info: OpInfo, expand: bool) -> Diagram:
 
 
 def _is_graph(info: OpInfo) -> bool:
-    """Whether ``info`` is a `Graph` or a subclass: only graphs name outputs."""
-    return info.type == "Graph" or bool(info.outputs)
+    """Whether ``info`` is a `Graph` or a subclass of one."""
+    return info.kind == "graph"
+
+
+def _is_chain(info: OpInfo) -> bool:
+    """Whether ``info`` is a `Sequential` or a subclass of one."""
+    return info.kind == "sequential"
 
 
 def _add(
@@ -147,7 +152,7 @@ def _add(
         diagram.clusters[cid] = Cluster(cid, info.name, info.type, cluster)
         if _is_graph(info):
             return _add_graph(diagram, info, cid, feeds, expand, groups)
-        if info.type == "Sequential":
+        if _is_chain(info):
             return _add_chain(diagram, info, cid, feeds, expand)
         return _add_parallel(diagram, info, cid, feeds, expand)
     box = _add_box(diagram, info, cluster)
@@ -424,6 +429,8 @@ def layout(diagram: Diagram) -> Layout:
     right = max(
         (x + w for x, _, w, _ in [*boxes.values(), *frames.values()]), default=0.0
     )
+    # the title, drawn at x=16, needs room too
+    right = max(right, 16.0 + width(diagram.title) * _CHAR)
     return Layout(boxes, edges, layers, frames, right + margin, bottom + margin)
 
 
