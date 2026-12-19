@@ -161,3 +161,12 @@ def test_fitted_state_that_cannot_be_counted_still_reads_as_fitted() -> None:
     text = op.summary()
     assert "Fitted: yes" in text
     assert "not yet" not in text
+
+
+def test_a_sequential_subclass_lists_its_steps() -> None:
+    class Pipeline(pk.Sequential):
+        pass
+
+    text = Pipeline({"a": pk.Identity(), "b": pk.Identity()}).summary()
+    assert "a (Identity)" in text and "b (Identity)" in text
+    assert "Operators: 2" in text

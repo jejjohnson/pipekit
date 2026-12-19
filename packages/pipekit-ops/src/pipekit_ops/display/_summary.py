@@ -63,13 +63,13 @@ _CONTAINERS = {"Sequential", "Graph"}
 
 
 def _is_graph(info: OpInfo) -> bool:
-    """Whether ``info`` is a `Graph` or a subclass: only graphs name outputs."""
-    return info.type == "Graph" or bool(info.outputs)
+    """Whether ``info`` is a `Graph` or a subclass of one."""
+    return info.kind == "graph" or info.type == "Graph"
 
 
 def _is_container(info: OpInfo) -> bool:
     """Whether ``info`` is a `Sequential` or a `Graph` (or a subclass of one)."""
-    return info.type in _CONTAINERS or _is_graph(info)
+    return info.kind is not None or info.type in _CONTAINERS
 
 
 def summary(
