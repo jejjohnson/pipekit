@@ -213,3 +213,49 @@ def test_a_long_cluster_label_fits_its_frame_and_the_svg() -> None:
     right = float(frame.get("x", "0")) + float(frame.get("width", "0"))
     assert float(frame.get("width", "0")) >= needed
     assert right <= width
+
+
+def test_an_output_that_reads_an_input_keeps_its_signature() -> None:
+    x = pk.Input("x")
+    graph = pk.Graph(inputs={"x": x}, outputs={"out": x})
+    diagram = _diagram(inspect(graph, SCENE), expand=False)
+    (out,) = [b for b in diagram.boxes.values() if b.kind == "output"]
+    assert "?" not in out.lines[0]
+
+
+def test_a_nested_graph_keeps_which_input_each_arrow_feeds() -> None:
+    a, b = pk.Input("a"), pk.Input("b")
+    inner = pk.Graph(
+        inputs={"a": a, "b": b},
+        outputs={"l": pk.Identity(name="left")(a), "r": pk.Identity(name="right")(b)},
+    )
+    x, y = pk.Input("x"), pk.Input("y")
+    outer = pk.Graph(inputs={"x": x, "y": y}, outputs={"out": inner(x, y)})
+    diagram = _diagram(inspect(outer), expand=True)
+    names = {bid: box.name for bid, box in diagram.boxes.items()}
+    edges = {
+        (names[s], names[t]) for s, t in diagram.edges if names[t] in ("left", "right")
+    }
+    assert edges == {("x", "left"), ("y", "right")}
+
+
+def test_sibling_clusters_do_not_overlap() -> None:
+    def wrapped() -> pk.Operator:
+        return pk.Sequential([pk.Sequential([pk.Identity()])])
+
+    op = pk.Fanout({"a": wrapped(), "b": wrapped()})
+    where = layout(_diagram(inspect(op), expand=True))
+    frames = list(where.frames.values())
+    for (x0, _, w0, _), (x1, _, w1, _) in combinations(frames, 2):
+        nested = (x0 <= x1 and x1 + w1 <= x0 + w0) or (x1 <= x0 and x0 + w0 <= x1 + w1)
+        assert nested or x0 + w0 <= x1 or x1 + w1 <= x0
+
+
+def test_a_graph_subclass_is_drawn_as_a_graph() -> None:
+    class MyGraph(pk.Graph):
+        pass
+
+    x = pk.Input("x")
+    graph = MyGraph(inputs={"x": x}, outputs={"out": pk.Identity()(x)})
+    diagram = _diagram(inspect(graph, SCENE), expand=False)
+    assert any(b.kind == "output" for b in diagram.boxes.values())

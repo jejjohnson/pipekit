@@ -112,7 +112,7 @@ class Diagram:
 def _diagram(info: OpInfo, expand: bool) -> Diagram:
     """Turn the record into boxes and arrows."""
     diagram = Diagram(title=f"{info.name} ({info.type})")
-    if info.type == "Graph":
+    if _is_graph(info):
         _add_graph(diagram, info, None, [], expand)
     elif info.type == "Sequential":
         _add_chain(diagram, info, None, [], expand)
@@ -124,15 +124,29 @@ def _diagram(info: OpInfo, expand: bool) -> Diagram:
     return diagram
 
 
+def _is_graph(info: OpInfo) -> bool:
+    """Whether ``info`` is a `Graph` or a subclass: only graphs name outputs."""
+    return info.type == "Graph" or bool(info.outputs)
+
+
 def _add(
-    diagram: Diagram, info: OpInfo, cluster: str | None, feeds: list[str], expand: bool
+    diagram: Diagram,
+    info: OpInfo,
+    cluster: str | None,
+    feeds: list[str],
+    expand: bool,
+    groups: list[list[str]] | None = None,
 ) -> list[str]:
-    """Add ``info`` fed by ``feeds``; return the boxes its output leaves."""
+    """Add ``info`` fed by ``feeds``; return the boxes its output leaves.
+
+    ``groups`` splits ``feeds`` by parent, for a nested graph whose inputs
+    each take one of them.
+    """
     if expand and info.children and info.type != "Input":
         cid = _id(diagram, info.path, "c")
         diagram.clusters[cid] = Cluster(cid, info.name, info.type, cluster)
-        if info.type == "Graph":
-            return _add_graph(diagram, info, cid, feeds, expand)
+        if _is_graph(info):
+            return _add_graph(diagram, info, cid, feeds, expand, groups)
         if info.type == "Sequential":
             return _add_chain(diagram, info, cid, feeds, expand)
         return _add_parallel(diagram, info, cid, feeds, expand)
@@ -183,20 +197,28 @@ def _add_chain(
 
 
 def _add_graph(
-    diagram: Diagram, info: OpInfo, cluster: str | None, feeds: list[str], expand: bool
+    diagram: Diagram,
+    info: OpInfo,
+    cluster: str | None,
+    feeds: list[str],
+    expand: bool,
+    groups: list[list[str]] | None = None,
 ) -> list[str]:
     leaves: dict[str, list[str]] = {}
+    inputs = [child for child in info.children if child.type == "Input"]
     for child in info.children:
         if child.type == "Input":
-            # a nested graph's inputs are the arrows coming in; with several,
-            # each takes every arrow, since the record does not say which is which
-            top = cluster is None
-            leaves[child.name] = (
-                [_add_box(diagram, child, None)] if top else list(feeds)
-            )
+            if cluster is None:
+                leaves[child.name] = [_add_box(diagram, child, None)]
+            elif groups is not None and len(groups) == len(inputs):
+                # a nested graph takes its parents in its inputs' order
+                leaves[child.name] = list(groups[inputs.index(child)])
+            else:
+                leaves[child.name] = list(feeds)
             continue
-        sources = [box for parent in child.parents for box in leaves.get(parent, [])]
-        leaves[child.name] = _add(diagram, child, cluster, sources, expand)
+        parts = [leaves.get(parent, []) for parent in child.parents]
+        sources = [box for part in parts for box in part]
+        leaves[child.name] = _add(diagram, child, cluster, sources, expand, parts)
     ends = [box for name in info.outputs.values() for box in leaves.get(name, [])]
     if cluster is None:
         for out_name, source in info.outputs.items():
@@ -204,11 +226,7 @@ def _add_graph(
                 diagram, f"{info.path}.{out_name}" if info.path else out_name, "o"
             )
             out_sig = next(
-                (
-                    c.out_sig
-                    for c in info.children
-                    if c.name == source and c.type != "Input"
-                ),
+                (c.out_sig for c in info.children if c.name == source),
                 None,
             )
             diagram.boxes[box] = Box(
@@ -346,7 +364,11 @@ def layout(diagram: Diagram) -> Layout:
             x = wanted[n]
             if placed:
                 prev = row[n - 1]
-                least = placed[-1] + (size[prev][0] + size[i][0]) / 2 + _gap(prev, i)
+                least = (
+                    placed[-1]
+                    + (size[prev][0] + size[i][0]) / 2
+                    + _gap(prev, i, cluster_of)
+                )
                 x = max(x, least)
             placed.append(x)
         if k and placed and any(up[i] for i in row):
@@ -599,8 +621,11 @@ def _sort(
     row.sort(key=lambda i: (group_key[cluster_of.get(i)], keys[i]))
 
 
-def _gap(a: str, b: str) -> float:
-    return _GAP_X / 2 if a.startswith("~") and b.startswith("~") else _GAP_X
+def _gap(a: str, b: str, cluster_of: dict[str, tuple[str, ...]]) -> float:
+    """Room between neighbours ``a`` and ``b``: more for each frame between them."""
+    base = _GAP_X / 2 if a.startswith("~") and b.startswith("~") else _GAP_X
+    between = set(cluster_of.get(a, ())) ^ set(cluster_of.get(b, ()))
+    return base + _FRAME * len(between)
 
 
 def _size(box: Box) -> tuple[float, float]:
