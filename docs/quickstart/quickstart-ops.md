@@ -218,7 +218,7 @@ from pipekit_ops import Operator, Retry, Sequential
 
 Libraries should depend on `pipekit-ops`, not on `pipekit`: since 0.2.0 `pipekit` is the umbrella that installs the whole workspace, JAX included. States saved before 0.2.0 (`dumps` output, registry entries) still load: a module saved as `pipekit.<name>` resolves to `pipekit_ops.<name>`. Their `pipeline_hash` changes, because the hash covers each operator's module.
 
-**From the flat layout before 0.4.** Until 0.4.0 the package was a flat list of modules (`pipekit_ops.control`, `pipekit_ops.serial`, `pipekit_ops.hashing`, …); since then it is the seven areas. Those modules are gone, so `import pipekit_ops.control` raises `ModuleNotFoundError`: import the name from `pipekit_ops` or from its area (`pipekit_ops.saving` for `sha256_hex`) instead. A state saved under one of the flat modules still loads, because `record_moves` reads those module names as `pipekit_ops`; its `pipeline_hash` changes once, since every class is now recorded under `pipekit_ops` (decision O17 in [Decisions](../design-ops/decisions.md)).
+**From the flat layout before 0.4.** Until 0.4.0 the package was a flat list of modules (`pipekit_ops.control`, `pipekit_ops.serial`, `pipekit_ops.hashing`, …); since then it is split into areas. Those modules are gone, so `import pipekit_ops.control` raises `ModuleNotFoundError`: import the name from `pipekit_ops` or from its area (`pipekit_ops.saving` for `sha256_hex`) instead. A state saved under one of the flat modules still loads, because `record_moves` reads those module names as `pipekit_ops`; its `pipeline_hash` changes once, since every class is now recorded under `pipekit_ops` (decision O17 in [Decisions](../design-ops/decisions.md)).
 
 ## Further reading
 

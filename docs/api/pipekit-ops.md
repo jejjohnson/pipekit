@@ -5,7 +5,7 @@ Pure Python, no third-party dependencies.
 Until 0.2.0 this package was `pipekit`.
 Master plan reference: Report 2.
 
-The package is seven areas, each with one job.
+The package is eight areas, each with one job.
 Import a name from the package or from its area, never from a file in it.
 An area imports only from the ones before it, and `testing` from all of them ([O17](https://github.com/jejjohnson/pipekit/blob/main/packages/pipekit-ops/docs/design/decisions.md)).
 
@@ -47,6 +47,12 @@ It also has the helpers for libraries that write operators: `nested_config`, `re
 `pipekit_ops.observe` looks inside a running pipeline: the observers and `jit_report`.
 
 ::: pipekit_ops.observe
+
+## Display
+
+`pipekit_ops.display` prints operators and pipelines. `inspect` walks an operator tree once, carrying a signature through it, and returns an `OpInfo` record that every printer reads; `OpInfo.to_dict` is the JSON the geoapps Lab reads.
+
+::: pipekit_ops.display
 
 ## Testing
 

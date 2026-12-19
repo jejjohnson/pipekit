@@ -80,6 +80,14 @@ class ApplyAlong(Operator):
     def get_config(self) -> dict[str, Any]:
         return {"inner": nested_config(self.inner), "dim": self.dim}
 
+    def child_signature(self, key: str, input_signature: Any) -> Any:
+        # inner sees one item along dim: the dim is gone
+        if not isinstance(input_signature, Signature):
+            return None
+        if self.dim not in dict(input_signature.dims):
+            return None
+        return input_signature.drop_dims((self.dim,))
+
     def compute_output_signature(self, input_signature: Any) -> Any:
         sig = _signature(input_signature)
         if sig is None:
@@ -194,6 +202,18 @@ class BatchAlong(Operator):
             "dim": self.dim,
             "pad": self.pad,
         }
+
+    def child_signature(self, key: str, input_signature: Any) -> Any:
+        # inner sees one chunk of at most size entries along dim
+        if not isinstance(input_signature, Signature):
+            return None
+        length = dict(input_signature.dims).get(self.dim, -1)
+        if length == -1:
+            return None
+        chunk = None if length is None else min(self.size, length)
+        if length is not None and self.pad == "last" and length % self.size:
+            chunk = self.size
+        return input_signature.replace_dims({self.dim: chunk})
 
     def compute_output_signature(self, input_signature: Any) -> Any:
         if not isinstance(input_signature, Signature):

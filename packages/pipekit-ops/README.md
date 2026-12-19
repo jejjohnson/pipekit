@@ -68,7 +68,7 @@ None of it needs a third-party library. pipekit-ops declares `dependencies = []`
 
 ## 📐 Every way of combining operators is an operator
 
-The package is seven areas, each with one job. An area imports only from the areas above it in this table, and `testing` from all of them.
+The package is eight areas, each with one job. An area imports only from the areas above it in this table, and `testing` from all of them.
 
 | Area | Its job | Gives | Main names |
 |---|---|---|---|
@@ -78,6 +78,7 @@ The package is seven areas, each with one job. An area imports only from the are
 | `operators` | wraps an operator, or is one ready-made | another operator | `Retry`, `Cache`, `Filter`, `Get` |
 | `execution` | runs an operator over many items | $`[o(x_1), \ldots, o(x_N)]`$ | `Map`, `Prefetch`, `Fold` |
 | `observe` | looks without changing anything | the carrier, unchanged | `Tap`, `Log`, `jit_report` |
+| `display` | prints an operator tree | one `OpInfo` record for every printer | `inspect` |
 | `testing` | checks an operator's round trip | a passing test | `assert_round_trip` |
 
 Here $`x_1, \ldots, x_N`$ are $`N`$ items of one carrier type. The hash in the `saving` row is what makes a pipeline something you can name,
@@ -107,7 +108,7 @@ pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "p
 pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-array-v0.3.1" }
 ```
 
-The [quickstart](https://jejjohnson.github.io/pipekit/quickstart-ops/) also says how to move code written for `pipekit` before it was split into packages, and for the flat module layout before the seven areas.
+The [quickstart](https://jejjohnson.github.io/pipekit/quickstart-ops/) also says how to move code written for `pipekit` before it was split into packages, and for the flat module layout before the areas.
 
 ## 🛰️ Quickstart: screen a month of scenes
 

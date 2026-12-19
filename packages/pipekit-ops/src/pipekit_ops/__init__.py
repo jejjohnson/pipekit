@@ -1,6 +1,6 @@
 """pipekit-ops — the carrier-agnostic operator-graph framework.
 
-Seven areas, each with one job. An area imports only from the ones before it,
+Eight areas, each with one job. An area imports only from the ones before it,
 and `pipekit_ops.testing` from all of them.
 
 - `pipekit_ops.carriers`: how code reaches a value. `NamedArrayAdapter` and its
@@ -21,11 +21,13 @@ and `pipekit_ops.testing` from all of them.
   `AsyncMap`, `BatchedMap`), `Prefetch` and `Fold`.
 - `pipekit_ops.observe`: the observers (`Tap`, `Snapshot`, `Profile`, …) and
   `jit_report`.
+- `pipekit_ops.display`: `inspect`, the `OpInfo` record of an operator tree that
+  every printer reads.
 - `pipekit_ops.testing`: `assert_round_trip`, `assert_hash_sees` and
   `public_operators`, for the
   test suites of other libraries.
 
-This package re-exports the names of the first six areas, so
+This package re-exports the names of the first seven areas, so
 ``import pipekit_ops as pk; pk.Map`` works as it always has. Import a name from
 the package or from its area, never from a file in an area.
 
@@ -85,6 +87,11 @@ from pipekit_ops.core import (
     pipe,
     record_moves,
     record_under,
+)
+from pipekit_ops.display import (
+    OpInfo,
+    ParamInfo,
+    inspect,
 )
 from pipekit_ops.execution import (
     AsyncMap,
@@ -245,7 +252,9 @@ __all__ = [
     "NamedArrayAdapter",
     "Node",
     "Not",
+    "OpInfo",
     "Operator",
+    "ParamInfo",
     "PartitionAll",
     "Pick",
     "Predictor",
@@ -299,6 +308,7 @@ __all__ = [
     "guard",
     "guard_level",
     "import_optional",
+    "inspect",
     "is_concrete",
     "is_traced",
     "jit_report",
