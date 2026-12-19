@@ -294,3 +294,22 @@ def test_a_nested_graph_keeps_the_inputs_that_are_known() -> None:
     (nested,) = [c for c in info.children if c.type == "Graph"]
     (step,) = [c for c in nested.children if c.type == "Identity"]
     assert step.in_sig == SCENE
+
+
+def test_a_subclass_keeps_its_container_kind() -> None:
+    class Pipeline(Sequential):
+        pass
+
+    class MyGraph(Graph):
+        pass
+
+    x = Input("x")
+    assert inspect(Pipeline([Identity()])).kind == "sequential"
+    assert (
+        inspect(MyGraph(inputs={"x": x}, outputs={"o": Identity()(x)})).kind == "graph"
+    )
+    assert inspect(Identity()).kind is None
+    back = OpInfo.from_dict(
+        json.loads(json.dumps(inspect(Pipeline([Identity()])).to_dict()))
+    )
+    assert back.kind == "sequential"

@@ -88,6 +88,9 @@ class OpInfo:
         children: The operators inside it, in the order they run; a
             `Graph` lists its inputs first, as ``type="Input"``.
         outputs: In a `Graph`, each output's name and the node it reads.
+        kind: ``"sequential"`` or ``"graph"`` for a `Sequential` or a
+            `Graph` (or a subclass of one), else ``None``; how its
+            children are wired, whatever ``type`` says.
     """
 
     path: str
@@ -105,6 +108,7 @@ class OpInfo:
     parents: list[str] = field(default_factory=list)
     children: list[OpInfo] = field(default_factory=list)
     outputs: dict[str, str] = field(default_factory=dict)
+    kind: str | None = None
 
     def walk(self) -> list[OpInfo]:
         """This record and every record under it, depth first."""
@@ -134,6 +138,7 @@ class OpInfo:
             "parents": list(self.parents),
             "children": [child.to_dict() for child in self.children],
             "outputs": dict(self.outputs),
+            "kind": self.kind,
         }
 
     @classmethod
@@ -159,6 +164,7 @@ class OpInfo:
             parents=list(data.get("parents", [])),
             children=[cls.from_dict(c) for c in data.get("children", [])],
             outputs=dict(data.get("outputs", {})),
+            kind=data.get("kind"),
         )
 
 
@@ -206,10 +212,12 @@ def _record(op: Operator, name: str, path: str, in_sig: Any) -> OpInfo:
         doc_url=getattr(type(op), "__doc_url__", None),
     )
     if isinstance(op, Graph):
+        info.kind = "graph"
         _graph(op, info, in_sig)
         return info
     info.in_sig = in_sig
     if isinstance(op, Sequential):
+        info.kind = "sequential"
         sig = in_sig
         for key, child in op.named_children().items():
             child_info = _record(child, key, _join(path, key), sig)
