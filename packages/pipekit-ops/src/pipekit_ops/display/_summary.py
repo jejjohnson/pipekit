@@ -144,8 +144,13 @@ def _rows(info: OpInfo, expand: bool, shown: list[str]) -> tuple[list[Row], list
         for i, child in enumerate(node.children):
             add(child, inner, i == len(node.children) - 1, depth + 1)
 
-    for child in info.children:
-        add(child, "", True, 0)
+    if info.type in _CONTAINERS:
+        for child in info.children:
+            add(child, "", True, 0)
+    else:
+        # a wrapper (Cache, ApplyAlong, …) keeps its own row, whose output
+        # may differ from its children's, with them beneath it
+        add(info, "", True, 0)
     outputs: list[Row] = []
     if info.type == "Graph":
         by_name = {child.name: child for child in info.children}
