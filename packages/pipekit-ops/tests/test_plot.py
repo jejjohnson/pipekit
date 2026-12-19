@@ -183,3 +183,19 @@ def test_a_fanout_draws_its_branches_side_by_side() -> None:
     pipe = pk.Sequential({"first": pk.Identity(), "fan": fan})
     diagram = _diagram(inspect(pipe), True)
     assert set(diagram.edges) == {("n_first", "n_fan_left"), ("n_first", "n_fan_right")}
+
+
+def test_deeply_nested_frames_stay_inside_the_svg() -> None:
+    op: pk.Operator = pk.Identity()
+    for _ in range(4):
+        op = pk.Sequential([op])
+    svg = pk.plot(op, expand_nested=True)
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    _, _, width, _ = (float(v) for v in root.get("viewBox", "").split())
+    rects = [r for r in root.iter(f"{ns}rect")]
+    texts = [t for t in root.iter(f"{ns}text")]
+    for el in rects + texts:
+        x = float(el.get("x", "0"))
+        assert x >= 0
+        assert x + float(el.get("width", "0")) <= width

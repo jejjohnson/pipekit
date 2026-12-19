@@ -392,6 +392,13 @@ def layout(diagram: Diagram) -> Layout:
         line.append((end[n], points[chain[-1]][1]))
         edges.append(line)
     frames = _frames(diagram, boxes)
+    # nested frames grow outwards past the boxes; move the whole drawing
+    # right so the outermost frame and its label keep the margin too
+    shift = margin - min((x for x, _, _, _ in frames.values()), default=margin)
+    if shift > 0:
+        boxes = {k: (x + shift, y, w, h) for k, (x, y, w, h) in boxes.items()}
+        frames = {k: (x + shift, y, w, h) for k, (x, y, w, h) in frames.items()}
+        edges = [[(x + shift, y) for x, y in line] for line in edges]
     right = max(
         (x + w for x, _, w, _ in [*boxes.values(), *frames.values()]), default=0.0
     )
