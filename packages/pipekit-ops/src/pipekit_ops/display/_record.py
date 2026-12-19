@@ -265,18 +265,21 @@ def _graph(graph: Graph, info: OpInfo, given: Any) -> None:
         assert node.operator is not None  # guaranteed by Graph's sort
         parents = [flowing[id(p)] for p in node.parents]
         # several inputs give a signature only when they agree (an elementwise
-        # join), as in `Graph.output_signatures`
-        agree = parents and all(p == parents[0] for p in parents)
+        # join), as in `Graph.output_signatures`; a source has none
+        agree = all(p == parents[0] for p in parents)
         op = node.operator
         if isinstance(op, Graph):
-            # a nested graph takes its parents by its own input names
-            bound = dict(zip(op.inputs, parents, strict=False))
-            known = len(bound) == len(op.inputs) and None not in parents
-            child = _record(op, key, _join(info.path, key), bound if known else None)
+            # a nested graph takes its parents by its own input names; the
+            # ones not known here stay unknown inside it
+            bound = {
+                name: sig
+                for name, sig in zip(op.inputs, parents, strict=False)
+                if sig is not None
+            }
+            child = _record(op, key, _join(info.path, key), bound or None)
         else:
-            child = _record(
-                op, key, _join(info.path, key), parents[0] if agree else None
-            )
+            joined = parents[0] if parents and agree else None
+            child = _record(op, key, _join(info.path, key), joined)
             if not agree:
                 child.out_sig = None
         child.parents = [labels[id(p)] for p in node.parents]
@@ -314,24 +317,19 @@ def _output(op: Operator, in_sig: Any) -> Any:
 
 
 def _carry(in_sig: Any, out: Any) -> Any:
-    """``out`` with the input's carrier, extras and labels where it has none.
+    """``out`` with the input's carrier and extras where it has none.
 
     Operators that predate the display fields build a plain `Signature`; a
     step that keeps the carrier keeps its kind and grid. An operator that
-    changes them says so in its own output signature.
+    changes them says so in its own output signature. Labels are not
+    carried: an operator that dropped them (a reversed selection) meant to.
     """
     if not (isinstance(in_sig, Signature) and isinstance(out, Signature)):
         return out
-    sizes = dict(out.dims)
-    labels = dict(out.labels)
-    for dim, values in in_sig.labels.items():
-        if dim not in labels and sizes.get(dim, -1) == len(values):
-            labels[dim] = values
     return replace(
         out,
         carrier=out.carrier or in_sig.carrier,
         extras=out.extras or dict(in_sig.extras),
-        labels=labels,
     )
 
 

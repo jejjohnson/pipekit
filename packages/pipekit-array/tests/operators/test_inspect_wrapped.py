@@ -36,3 +36,13 @@ def test_a_real_mismatch_still_raises() -> None:
     sig = Signature(dims=(("time", 3), ("y", 2)))
     with pytest.raises(QCError):
         inspect(ApplyAlong(AssertSignature("y x"), dim="time"), sig)
+
+
+def test_inspect_does_not_restore_labels_a_selection_dropped() -> None:
+    from pipekit_array import ISel
+
+    sig = Signature(
+        dims=(("band", 3), ("y", 2)), labels={"band": ("red", "green", "blue")}
+    )
+    info = inspect(ISel(dim="band", index=slice(None, None, -1)), sig)
+    assert "band" not in info.out_sig.labels

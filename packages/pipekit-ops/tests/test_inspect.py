@@ -262,3 +262,35 @@ def test_a_wrapped_child_that_rejects_its_input_raises() -> None:
     sig = Signature(dims=(("x", 4),))
     with pytest.raises(QCError):
         inspect(Fanout({"bad": AssertSignature("y")}), sig)
+
+
+class _Source(Operator):
+    """A node with no parents that knows its own output."""
+
+    def _apply(self, x: Any) -> Any:
+        return x
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        return Signature(dims=(("x", 3),))
+
+
+def test_a_source_node_keeps_its_own_signature() -> None:
+    from pipekit_ops.core._graph import Node
+
+    a = Input("a")
+    src = Node(_Source(), ())
+    graph = Graph(inputs={"a": a}, outputs={"src": src, "a": a})
+    info = inspect(graph, SCENE)
+    (node,) = [c for c in info.children if c.type == "_Source"]
+    assert node.out_sig == Signature(dims=(("x", 3),))
+
+
+def test_a_nested_graph_keeps_the_inputs_that_are_known() -> None:
+    a, b = Input("a"), Input("b")
+    inner = Graph(inputs={"a": a, "b": b}, outputs={"out": Identity()(a)})
+    x, y = Input("x"), Input("y")
+    outer = Graph(inputs={"x": x, "y": y}, outputs={"out": inner(x, y)})
+    info = inspect(outer, {"x": SCENE})
+    (nested,) = [c for c in info.children if c.type == "Graph"]
+    (step,) = [c for c in nested.children if c.type == "Identity"]
+    assert step.in_sig == SCENE
