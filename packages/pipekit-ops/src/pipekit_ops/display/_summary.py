@@ -62,6 +62,16 @@ _DTYPES = {
 _CONTAINERS = {"Sequential", "Graph"}
 
 
+def _is_graph(info: OpInfo) -> bool:
+    """Whether ``info`` is a `Graph` or a subclass: only graphs name outputs."""
+    return info.type == "Graph" or bool(info.outputs)
+
+
+def _is_container(info: OpInfo) -> bool:
+    """Whether ``info`` is a `Sequential` or a `Graph` (or a subclass of one)."""
+    return info.type in _CONTAINERS or _is_graph(info)
+
+
 def summary(
     op: Any,
     input_signature: Any = None,
@@ -109,7 +119,7 @@ def summary(
             f"summary: unknown column(s) {unknown}; choose from {COLUMNS}."
         )
     info = inspect(op, input_signature)
-    is_graph = info.type == "Graph"
+    is_graph = _is_graph(info)
     shown = [*columns, "connected"] if is_graph else list(columns)
     rows, outputs = _rows(info, expand_nested, shown)
     title = f'{info.type} "{info.name}"'
@@ -131,7 +141,7 @@ Row = tuple[list[str], bool]  # cells, and whether the step changed its signatur
 
 def _rows(info: OpInfo, expand: bool, shown: list[str]) -> tuple[list[Row], list[Row]]:
     """The body rows (and a graph's output rows) of the table."""
-    if info.type not in _CONTAINERS and not info.children:
+    if not _is_container(info) and not info.children:
         return [_row(info, _label(info), shown)], []
     rows: list[Row] = []
 
@@ -144,7 +154,7 @@ def _rows(info: OpInfo, expand: bool, shown: list[str]) -> tuple[list[Row], list
         for i, child in enumerate(node.children):
             add(child, inner, i == len(node.children) - 1, depth + 1)
 
-    if info.type in _CONTAINERS:
+    if _is_container(info):
         for child in info.children:
             add(child, "", True, 0)
     else:
@@ -152,7 +162,7 @@ def _rows(info: OpInfo, expand: bool, shown: list[str]) -> tuple[list[Row], list
         # may differ from its children's, with them beneath it
         add(info, "", True, 0)
     outputs: list[Row] = []
-    if info.type == "Graph":
+    if _is_graph(info):
         by_name = {child.name: child for child in info.children}
         for name, source in info.outputs.items():
             node = by_name[source]
@@ -272,7 +282,7 @@ def _fitted(info: OpInfo) -> tuple[int | None, int]:
 
 def _footer(info: OpInfo) -> list[str]:
     """The totals under the table."""
-    if info.type in _CONTAINERS or info.children:
+    if _is_container(info) or info.children:
         ops, groups = _count(info)
     else:
         ops, groups = 1, 0
@@ -284,6 +294,9 @@ def _footer(info: OpInfo) -> list[str]:
     values, nbytes = _fitted(info)
     if values:
         parts.append(f"Fitted: {_plural(values, 'value')} ({_bytes(nbytes)})")
+    elif any(node.is_fitted for node in info.walk()):
+        # learned state that is not an array (a wrapped estimator)
+        parts.append("Fitted: yes")
     elif values is not None:
         parts.append("Fitted: not yet")
     lines = [" " + "   ".join(parts)]
@@ -380,10 +393,12 @@ def _fit(
         i: max([width(headers[i]), *(width(c[i]) for c in every)]) for i in shrinkable
     }
     over = width(table[0]) - line_length
+    floor = {i: max(4, width(headers[i])) for i in shrinkable}
     while over > 0:
-        widest = max(shrinkable, key=lambda i: limits[i])
-        if limits[widest] <= max(4, width(headers[widest])):
+        left = [i for i in shrinkable if limits[i] > floor[i]]
+        if not left:
             break  # nothing left to shorten
+        widest = max(left, key=lambda i: limits[i])
         limits[widest] -= 1
         over -= 1
 

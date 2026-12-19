@@ -6,6 +6,7 @@ import builtins
 import sys
 from pathlib import Path
 
+import pipekit_ops as pk
 import pytest
 from pipekit_ops import Identity, Sequential, Signature, summary
 from pipekit_ops.display._summary import width
@@ -124,3 +125,39 @@ def test_the_footer_totals_params_fitted_backends_and_hash() -> None:
         "Fitted: 60,762 values (474.7 KiB)"
     )
     assert footer[1].startswith(" Backends: dask, jax, numpy   Hash: ")
+
+
+def test_line_length_keeps_shrinking_columns_above_their_minimum() -> None:
+    sig = pk.Signature(dims=(("abcdefgh", 123),))
+    text = pk.Sequential([pk.Identity()]).summary(
+        sig, columns=("shape",), line_length=33
+    )
+    table = [line for line in text.splitlines() if line[:1] in "┏┃┡│└"]
+    assert max(len(line) for line in table) <= 33
+
+
+def test_a_graph_subclass_keeps_its_connections_and_outputs() -> None:
+    class MyGraph(pk.Graph):
+        pass
+
+    x = pk.Input("x")
+    graph = MyGraph(inputs={"x": x}, outputs={"out": pk.Identity()(x)})
+    text = graph.summary(SCENE)
+    assert "Connected to" in text
+    assert "→ out" in text
+
+
+def test_fitted_state_that_cannot_be_counted_still_reads_as_fitted() -> None:
+    class Learns(pk.Operator):
+        def fit(self, x: object) -> Learns:
+            self.model_ = object()
+            return self
+
+        def _apply(self, x: object) -> object:
+            return x
+
+    op = Learns().fit(None)
+    assert op.is_fitted
+    text = op.summary()
+    assert "Fitted: yes" in text
+    assert "not yet" not in text
