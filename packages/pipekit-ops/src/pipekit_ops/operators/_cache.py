@@ -17,9 +17,12 @@ classes with equal configs never share an entry.
 Array-likes (anything exposing ``tobytes`` / ``shape`` / ``dtype``)
 are keyed by their full byte content — plain ``repr`` would be
 truncated by NumPy's print options, letting two different large
-arrays silently collide onto one key. Other inputs fall back to
-``repr(x)``; this is deliberately conservative — `Cache` is opt-in
-and the user should know whether their carrier is hash-friendly.
+arrays silently collide onto one key. So are the arrays inside a
+dict, list, tuple, dataclass, xarray object or JAX pytree, at any
+depth; a dask array is keyed by its name, without computing it. Other
+inputs fall back to ``repr(x)``; this is deliberately conservative —
+`Cache` is opt-in and the user should know whether their carrier is
+hash-friendly.
 
 `Cache` is safe to share across `ThreadMap` workers: bookkeeping is
 lock-protected. The inner operator runs *outside* the lock, so
@@ -34,6 +37,8 @@ See master plan Report 2, Group G.
 
 from __future__ import annotations
 
+import dataclasses
+import sys
 import threading
 from typing import Any, ClassVar
 
@@ -219,22 +224,108 @@ class Cache(Operator):
 Memoize = Cache
 
 
-def _input_key(value: Any) -> str:
+def _input_key(value: Any, above: tuple[int, ...] = ()) -> str:
     """Stable key material for a cache input.
 
-    Array-likes are keyed by ``(dtype, shape, raw bytes)`` because their
-    ``repr`` is truncated by print options and would collide for large
-    arrays that differ only in elided elements. Everything else uses
-    `stable_repr`.
+    - An array is keyed by ``sha256(dtype ‖ shape ‖ raw bytes)``, because its
+      ``repr`` is truncated by print options. An array of Python objects is
+      keyed by those objects, since its bytes are pointers, and a dask array
+      by its name, which dask derives from its graph.
+    - A container (see `_parts`) with an array anywhere inside is keyed by its
+      type and the keys of its parts, in order.
+    - Everything else, a container without arrays included, uses `stable_repr`.
+
+    Args:
+        value: The input, or a part of it.
+        above: The ids of the containers ``value`` sits in, so that one
+            holding itself ends the walk.
     """
-    tobytes = getattr(value, "tobytes", None)
-    shape = getattr(value, "shape", None)
-    dtype = getattr(value, "dtype", None)
-    if callable(tobytes) and shape is not None and dtype is not None:
+    if id(value) in above:
+        return "<cycle>"
+    above = (*above, id(value))
+    if _is_dask_array(value):
+        return sha256_hex("dask", b"\x00", value.name)
+    if _is_array(value):
+        head = (str(value.dtype), b"\x00", repr(tuple(value.shape)), b"\x00")
         try:
-            return sha256_hex(
-                str(dtype), b"\x00", repr(tuple(shape)), b"\x00", tobytes()
-            )
+            if getattr(value.dtype, "hasobject", False):
+                return sha256_hex(*head, _input_key(value.tolist(), above))
+            return sha256_hex(*head, value.tobytes())
         except Exception:
-            pass  # exotic array-likes fall through to repr
-    return stable_repr(value)
+            return stable_repr(value)  # exotic array-likes
+    if not _holds_array(value):
+        return stable_repr(value)
+    tag, parts = _parts(value) or ("", [])
+    # each part is hashed to a fixed length, so no two layouts read alike
+    return sha256_hex(
+        tag, b"\x00", *(sha256_hex(_input_key(part, above)) for part in parts)
+    )
+
+
+def _holds_array(value: Any, above: tuple[int, ...] = ()) -> bool:
+    """True if ``value`` is an array, or a container with one at any depth."""
+    if _is_array(value) or _is_dask_array(value):
+        return True
+    if id(value) in above:
+        return False
+    found = _parts(value)
+    if found is None:
+        return False
+    above = (*above, id(value))
+    return any(_holds_array(part, above) for part in found[1])
+
+
+def _is_array(value: Any) -> bool:
+    """True for an array-like that can give its bytes."""
+    return (
+        callable(getattr(value, "tobytes", None))
+        and getattr(value, "shape", None) is not None
+        and getattr(value, "dtype", None) is not None
+    )
+
+
+def _is_dask_array(value: Any) -> bool:
+    """True for a dask array (only if dask is already imported)."""
+    dask_array = sys.modules.get("dask.array")
+    cls = getattr(dask_array, "Array", None)
+    return cls is not None and isinstance(value, cls)
+
+
+def _parts(value: Any) -> tuple[str, list[Any]] | None:
+    """A container's type tag and its direct parts, or None for any other value.
+
+    Containers are dicts, lists, tuples, dataclass instances, xarray objects
+    and, if JAX is imported, registered pytrees. A dict gives its items in
+    insertion order: an inner operator may read them in that order (stacking
+    bands, say), so two orders are two inputs.
+    """
+    if value is None or isinstance(value, (bool, int, float, complex, str, bytes)):
+        return None
+    cls = type(value)
+    tag = f"{cls.__module__}.{cls.__qualname__}"
+    if isinstance(value, dict):
+        return tag, [part for item in value.items() for part in item]
+    if isinstance(value, (list, tuple)):
+        return tag, list(value)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        names = [field.name for field in dataclasses.fields(value)]
+        return f"{tag}{names}", [getattr(value, name, None) for name in names]
+    xarray = sys.modules.get("xarray")
+    kinds = ("DataArray", "Dataset", "Variable")
+    if xarray is not None and isinstance(
+        value, tuple(getattr(xarray, kind) for kind in kinds if hasattr(xarray, kind))
+    ):
+        # values, coordinates, names and attributes; dask arrays stay lazy
+        return tag, [value.to_dict(data="array")]
+    jax = sys.modules.get("jax")
+    if jax is None:
+        return None
+    try:
+        parts, treedef = jax.tree_util.tree_flatten(
+            value, is_leaf=lambda part: part is not value
+        )
+    except Exception:
+        return None
+    if len(parts) == 1 and parts[0] is value:  # not a registered pytree
+        return None
+    return f"{tag}{treedef}", parts

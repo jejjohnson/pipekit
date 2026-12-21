@@ -242,6 +242,9 @@ Carrier-specific stores (Zarr for xarray, COG for geoarrays, an object store) li
 - The config part of the key becomes `pipeline_hash(inner)`, which equals `sha256(stable_json(inner.state))`: it covers nested operators and the inner class's module and name, which `get_config()` alone does not (two different classes with the same config collided before).
   For in-memory caches this only changes keys inside one process, which nobody can observe.
   As built, the key is `sha256(input key ‖ 0x00 ‖ pipeline_hash(inner))`, with `‖ 0x00 ‖ pipeline_hash(key)` appended when `key` is set, so `key=Get("id")` and `key=Get("name")` never share an entry either.
+- The input key covers every array byte, also inside a dict, list, tuple, dataclass, xarray object or JAX pytree, at any depth (#441); a dask array is keyed by its name, without computing it.
+  A dict is keyed in insertion order, since an operator may stack its values in that order.
+  An input without arrays is still keyed by `repr`.
 - `__getstate__` drops the lock and the private entries, so a `Cache` pickles; `hits` and `misses` stay per process.
 - As built, `Cache.clear()` clears only a private store, never a shared named one, and `store` must be a `str`.
   `Cache` does not yet refuse an async child (decision O15).
