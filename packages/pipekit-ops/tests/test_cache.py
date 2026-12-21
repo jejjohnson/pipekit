@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
+from typing import Any
+
 import pytest
-from pipekit_ops import Cache, Memoize, Operator
+from pipekit_ops import Cache, Identity, Lambda, Memoize, Operator
+from pipekit_ops.operators._cache import _input_key
 
 
 class Counter(Operator):
@@ -158,3 +162,142 @@ def test_cache_pickles_without_entries_or_lock():
     assert copy(1.0) == 2.0
     assert copy(1.0) == 2.0
     assert (copy.hits, copy.misses) == (1, 1)
+
+
+# --- arrays inside containers (#441) ---
+
+
+@dataclasses.dataclass
+class _Scene:
+    radiance: Any
+    sensor: str = "S2"
+
+
+@dataclasses.dataclass
+class _Node:
+    radiance: Any
+    parent: Any = None
+
+
+def _scenes() -> tuple[Any, Any]:
+    """Two arrays NumPy prints alike: they differ in one elided element."""
+    np = pytest.importorskip("numpy")
+    a = np.zeros((96, 96))
+    b = a.copy()
+    b[40, 40] = 1.0
+    assert repr(a) == repr(b)
+    return a, b
+
+
+def _hits(first: Any, second: Any) -> int:
+    cached = Cache(Identity())
+    cached(first)
+    cached(second)
+    return cached.hits
+
+
+def test_cache_dict_of_arrays_returns_its_own_result():
+    """The reproduction of #441."""
+    a, b = _scenes()
+    cached = Cache(Lambda(lambda x: float(x["m"].sum())))
+    assert (cached({"m": a}), cached({"m": b})) == (0.0, 1.0)
+    assert (cached.hits, cached.misses) == (0, 2)
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda x: {"id": "T31", "m": x},
+        lambda x: (x, 1),
+        lambda x: [x],
+        lambda x: _Scene(x),
+        lambda x: {"scenes": [(_Scene(x), None)]},
+    ],
+    ids=["dict", "tuple", "list", "dataclass", "nested"],
+)
+def test_cache_keys_arrays_in_containers_by_content(wrap):
+    a, b = _scenes()
+    assert _hits(wrap(a), wrap(b)) == 0
+    assert _hits(wrap(a), wrap(a.copy())) == 1
+
+
+def test_cache_container_layout_is_part_of_the_key():
+    a, b = _scenes()
+    assert _hits([a, b], (a, b)) == 0
+    assert _hits([[a], b], [[a, b]]) == 0
+    assert _hits({"x": a}, {"y": a}) == 0
+    # an inner operator may stack the values in dict order
+    assert _hits({"x": a, "y": b}, {"y": b, "x": a}) == 0
+    assert _hits(_Scene(a, "S2"), _Scene(a, "EMIT")) == 0
+
+
+def test_cache_keys_object_arrays_by_their_objects():
+    np = pytest.importorskip("numpy")
+    first = np.array(["B02", "B03"], dtype=object)
+    same = np.array(["".join(("B", "02")), "".join(("B", "03"))], dtype=object)
+    other = np.array(["B02", "B04"], dtype=object)
+    assert _hits({"bands": first}, {"bands": same}) == 1
+    assert _hits({"bands": first}, {"bands": other}) == 0
+
+
+def test_cache_keys_a_container_that_holds_itself():
+    a, b = _scenes()
+    first, second = _Node(a), _Node(b)
+    first.parent, second.parent = first, second
+    assert _hits(first, second) == 0
+    assert _hits(first, first) == 1
+
+
+def test_cache_keys_xarray_values_and_coords():
+    xr = pytest.importorskip("xarray")
+    a, b = _scenes()
+
+    def scene(values, coord):
+        return xr.DataArray(
+            values, dims=("y", "x"), coords={"lat": (("y", "x"), coord)}
+        )
+
+    assert _hits(scene(a, a), scene(b, a)) == 0
+    assert _hits(scene(a, a), scene(a, b)) == 0
+    assert _hits(scene(a, a), scene(a.copy(), a)) == 1
+    assert (
+        _hits(scene(a, a).to_dataset(name="m"), scene(b, a).to_dataset(name="m")) == 0
+    )
+    assert _hits({"m": scene(a, a)}, {"m": scene(b, a)}) == 0
+
+
+def test_cache_keys_dask_arrays_by_name_without_computing():
+    da = pytest.importorskip("dask.array")
+    a, b = _scenes()
+
+    def fail(block):
+        raise AssertionError("computed")
+
+    lazy = da.from_array(a).map_blocks(fail, dtype=a.dtype, meta=a[:0, :0])
+    assert _hits({"m": lazy}, {"m": lazy}) == 1
+    assert _hits(da.from_array(a), da.from_array(b)) == 0
+    assert _hits({"m": da.from_array(a)}, {"m": da.from_array(b)}) == 0
+
+
+def test_cache_keys_registered_pytrees_by_content():
+    jax = pytest.importorskip("jax")
+
+    class Swath:
+        def __init__(self, radiance):
+            self.radiance = radiance
+
+        def __repr__(self):
+            return "Swath(...)"
+
+    jax.tree_util.register_pytree_node(
+        Swath, lambda s: ((s.radiance,), None), lambda _, parts: Swath(*parts)
+    )
+    a, b = _scenes()
+    assert _hits(Swath(a), Swath(b)) == 0
+    assert _hits(Swath(a), Swath(a.copy())) == 1
+
+
+def test_cache_key_of_a_container_without_arrays_is_its_repr():
+    """Entries saved in a `DirectoryStore` before #441 stay reachable."""
+    item = {"id": "T31", "bands": ["B02", ("B03", 0.5)], "cloud": None}
+    assert _input_key(item) == repr(item)
