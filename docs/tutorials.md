@@ -25,123 +25,158 @@ A chapter is one subject and a notebook is one sitting with one idea. Each chapt
 
 **Status.** *Exists* means the notebook or page is already in pipekit's docs and is linked; it moves into its chapter and is restyled when the chapter is written. *New* means it has not been written. A ⚒ marks a notebook that needs code we don't have yet, and [the list at the end](#ra-build-list) says what is missing. *Where it breaks* names one way the chapter's tool misleads or fails, which its notebooks will show.
 
+(ra-levels-roles)=
+## Levels and roles
+
+The whole series is one sentence: **write each step of an experiment as an operator with a config, chain, repeat and cycle the steps, score the result, and keep it under a hash so that it can be run again.** Every chapter opens one word of that sentence, and every notebook opens one word of its chapter. So each entry in the contents carries a level and a role, and a notebook also says what you call in it.
+
+**The level is how deep you have opened the method.** Level 1 runs all of it on one problem, which is what the capstones of chapter 26 do. Level 2 opens one piece, and level 3 opens one piece of that.
+
+**The role is the job a piece does for the entry above it**, named as a part of speech after GeoStack's [role ladder](https://github.com/jejjohnson/geostack/blob/main/plugins/geostack/skills/role-ladder/SKILL.md).
+
+| Role | It answers | Chapters | Example |
+| --- | --- | --- | --- |
+| noun | what is it about? | [1](#ra-ch1), [10](#ra-ch10), [20](#ra-ch20), [24](#ra-ch24) | a step, an analysis graph, the record of a run |
+| adjective | what is it like, and what does that allow? | [2](#ra-ch2), [3](#ra-ch3) | named by its config, labelled by dim |
+| verb | what is done? | [4](#ra-ch4), [5](#ra-ch5), [11](#ra-ch11) to [13](#ra-ch13), [15](#ra-ch15), [16](#ra-ch16), [21](#ra-ch21) to [23](#ra-ch23) | repeat, stop and resume, score, fit, store |
+| adverb | how, and what could you swap? | [7](#ra-ch7), [9](#ra-ch9), [17](#ra-ch17), [19](#ra-ch19), [25](#ra-ch25) | compiled, in chunks, with another trainer |
+| noun phrase | what holds the answer? | [6](#ra-ch6), [8](#ra-ch8), [14](#ra-ch14), [18](#ra-ch18) | a simulation, a reanalysis, a posterior |
+| sentence | what does the whole thing do? | [26](#ra-ch26) | a reanalysis, an emulator and a report, rerun from one hash |
+
+The roles show where the step stays the same. Hasselmann's climate model is one noun, and chapters [6](#ra-ch6) to [9](#ra-ch9) run that same step in a loop, under one `jit`, over an ensemble and in chunks, so what changes is how it is run and never what it does.
+
+**What you call is the main object you import, and its rung on the same ladder.** The two can differ because a role looks up at the chapter above it, whereas a rung stays with the object wherever it is used. [2.2](#ra-ch2) is an adverb (read the result instead of computing it) and so is what you call, `Cache`, whereas [22.2](#ra-ch22) is an adverb (until the answer stops changing) but what you call is `Recurrence`, an object that holds the loop. A name with a dot belongs to the library in front of it.
+
+| Rung | What it is | Same word as |
+| --- | --- | --- |
+| structure | what the calls act on, such as an operator, a graph or a dataset | noun |
+| primitive | one call on it | verb |
+| strategy | settings that say how to compute | adverb |
+| model | an object that holds meaning and state | noun phrase |
+| algorithm | a method over models, as one function | sentence |
+| setup | builds a structure or a model's state once, beside the ladder | none |
+
+A dash means that the notebook needs new code (⚒) or puts together parts met before. Where a notebook uses several objects, the column gives the one that carries its idea.
+
 (ra-contents)=
 ## Contents
 
+The columns on the left are the level, the status, the role and the rung of what you call: ✓ a notebook covers it today, ◐ part of it exists, ○ it is still to be written.
+
 ```text
-Run it again (68)        ★ = core path, ⚒ = needs new code
+L1    sentence                Run it again (68)        ★ = core path, ⚒ = needs new code
 
-I · One step                                                  pipekit-ops, pipekit-array
-  1  A step is an operator
-     1.1 ★ An operator: a function with a config, a name and a record
-     1.2 ★ Pipes, graphs and branches
-     1.3   Seeing inside a pipeline: summaries, diagrams, taps and timings
-  2  The same config, the same name
-     2.1 ★ The record and its hash
-     2.2 ★ Cache by hash: a rerun reads instead of computing
-     2.3   Loading a pipeline you did not write: the sandbox
-     2.4   Your own operator: the round-trip and hash tests
-  3  Arrays by dim name
-     3.1 ★ Dims by name on NumPy, JAX and xarray
-     3.2   One kernel on every carrier
-     3.3   NumPy or JAX, and the guard that reports a move
+                              I · One step                                                  pipekit-ops, pipekit-array
+L2    noun                      1  A step is an operator
+L3  ✓ noun         structure       1.1 ★ An operator: a function with a config, a name and a record
+L3  ◐ noun         structure       1.2 ★ Pipes, graphs and branches
+L3  ○ verb         structure       1.3   Seeing inside a pipeline: summaries, diagrams, taps and timings
+L2    adjective                 2  The same config, the same name
+L3  ○ noun         primitive       2.1 ★ The record and its hash
+L3  ○ adverb       strategy        2.2 ★ Cache by hash: a rerun reads instead of computing
+L3  ○ verb         primitive       2.3   Loading a pipeline you did not write: the sandbox
+L3  ○ verb         primitive       2.4   Your own operator: the round-trip and hash tests
+L2    adjective                 3  Arrays by dim name
+L3  ◐ adjective    structure       3.1 ★ Dims by name on NumPy, JAX and xarray
+L3  ○ adjective    structure       3.2   One kernel on every carrier
+L3  ◐ adverb       strategy        3.3   NumPy or JAX, and the guard that reports a move
 
-II · Many runs                                                pipekit-ops
-  4  One input, then a thousand
-     4.1 ★ Map over regions with a bounded window
-     4.2 ★ Failures that do not stop the run
-     4.3   Fold and Prefetch: forty years of files in one pass
-  5  Loops that stop and resume
-     5.1 ★ Until, Stop and a run that resumes
-     5.2   When a stage is due: schedules and their combinations
-     5.3   Deadlines and signals: a job that is killed and picks up
+                              II · Many runs                                                pipekit-ops
+L2    verb                      4  One input, then a thousand
+L3  ◐ verb         structure       4.1 ★ Map over regions with a bounded window
+L3  ○ adverb       strategy        4.2 ★ Failures that do not stop the run
+L3  ○ verb         structure       4.3   Fold and Prefetch: forty years of files in one pass
+L2    verb                      5  Loops that stop and resume
+L3  ○ verb         structure       5.1 ★ Until, Stop and a run that resumes
+L3  ○ adverb       strategy        5.2   When a stage is due: schedules and their combinations
+L3  ○ adverb       strategy        5.3   Deadlines and signals: a job that is killed and picks up
 
-III · Simulation                                              pipekit-cycle, pipekit-jax, sesmax-experiment
-  6  A simulation is a cycle
-     6.1 ★ A model step as a forward model, a run as a cycle
-     6.2   Composite models and the history a run keeps
-  7  The whole run under one jit
-     7.1 ★ ScanCycle and Rollout: n steps in one scan
-     7.2 ★ Gradients through a rollout: store, checkpoint or truncate
-     7.3   JaxOperator and its contract check
-  8  Ensembles and perturbed parameters
-     8.1 ★ An ensemble of initial states, looped and vmapped
-     8.2 ★ A perturbed-parameter ensemble: a grid, a map and a cache
-  9  Long runs
-     9.1 ★ Years in chunks: monitors, checkpoints and a restart
-     9.2   A scenario as a spec file, and the command line
+                              III · Simulation                                              pipekit-cycle, pipekit-jax, sesmax-experiment
+L2    noun phrase               6  A simulation is a cycle
+L3  ○ noun phrase  model           6.1 ★ A model step as a forward model, a run as a cycle
+L3  ○ noun         model           6.2   Composite models and the history a run keeps
+L2    adverb                    7  The whole run under one jit
+L3  ○ adverb       model           7.1 ★ ScanCycle and Rollout: n steps in one scan
+L3  ○ adverb       strategy        7.2 ★ Gradients through a rollout: store, checkpoint or truncate
+L3  ○ noun         structure       7.3   JaxOperator and its contract check
+L2    noun phrase               8  Ensembles and perturbed parameters
+L3  ○ noun phrase  model           8.1 ★ An ensemble of initial states, looped and vmapped
+L3  ○ noun phrase  structure       8.2 ★ A perturbed-parameter ensemble: a grid, a map and a cache
+L2    adverb                    9  Long runs
+L3  ○ adverb       algorithm       9.1 ★ Years in chunks: monitors, checkpoints and a restart
+L3  ○ noun         structure       9.2   A scenario as a spec file, and the command line
 
-IV · Analysis                                                 pipekit-ops, pipekit-array, pipekit-evaluate
-  10 An analysis is a graph
-     10.1 ★ Anomalies, a climatology and a trend as one pipeline
-     10.2   Patches in padded batches, and a scikit-learn model over named dims
-     10.3   A trained model over a region, as a pipeline
-  11 Scores you can diff
-     11.1 ★ Scorers, tags and the evaluation report
-     11.2 ★ Two runs compared: filter, diff, rank and the report's hash
-  12 The benchmark ladder
-     12.1 ★ Tasks, rungs and the oracle: the benchmark cube
-     12.2   Which reference each rung is scored against
+                              IV · Analysis                                                 pipekit-ops, pipekit-array, pipekit-evaluate
+L2    noun                      10 An analysis is a graph
+L3  ◐ noun         structure       10.1 ★ Anomalies, a climatology and a trend as one pipeline
+L3  ✓ adverb       structure       10.2   Patches in padded batches, and a scikit-learn model over named dims
+L3  ✓ verb                         10.3   A trained model over a region, as a pipeline
+L2    verb                      11 Scores you can diff
+L3  ◐ verb         primitive       11.1 ★ Scorers, tags and the evaluation report
+L3  ○ verb         structure       11.2 ★ Two runs compared: filter, diff, rank and the report's hash
+L2    verb                      12 The benchmark ladder
+L3  ○ noun         model           12.1 ★ Tasks, rungs and the oracle: the benchmark cube
+L3  ○ noun         strategy        12.2   Which reference each rung is scored against
 
-V · Reanalysis                                                pipekit-cycle
-  13 Forecast, then analysis
-     13.1 ★ A DA cycle: forward model, observation operator, analysis step
-     13.2 ★ Ensembles, with inflation and localisation as protocols
-     13.3   Windows: smoothers, sliding windows and back-and-forth nudging
-  14 A reanalysis production run
-     14.1 ★ Thirty years in windows: cached, stored and restartable
-     14.2   What was assimilated: the provenance of a reanalysis
-     14.3   Two versions of a reanalysis: diff the pipelines, diff the scores
-  15 Observing-system experiments
-     15.1 ★ A nature run, synthetic observations and a free run              ⚒
-     15.2   Irregular observations aligned to windows                        ⚒
-     15.3   Does a new buoy array help? The OSSE benchmark                   ⚒
+                              V · Reanalysis                                                pipekit-cycle
+L2    verb                      13 Forecast, then analysis
+L3  ◐ verb         model           13.1 ★ A DA cycle: forward model, observation operator, analysis step
+L3  ◐ adverb       model           13.2 ★ Ensembles, with inflation and localisation as protocols
+L3  ○ adverb       model           13.3   Windows: smoothers, sliding windows and back-and-forth nudging
+L2    noun phrase               14 A reanalysis production run
+L3  ○ noun phrase  model           14.1 ★ Thirty years in windows: cached, stored and restartable
+L3  ○ noun         primitive       14.2   What was assimilated: the provenance of a reanalysis
+L3  ○ verb         primitive       14.3   Two versions of a reanalysis: diff the pipelines, diff the scores
+L2    verb                      15 Observing-system experiments
+L3  ○ noun                         15.1 ★ A nature run, synthetic observations and a free run              ⚒
+L3  ○ verb                         15.2   Irregular observations aligned to windows                        ⚒
+L3  ○ verb                         15.3   Does a new buoy array help? The OSSE benchmark                   ⚒
 
-VI · Training                                                 pipekit-train
-  16 A fit is an operator
-     16.1 ★ The training loop: an MLP, an emulator and the artifact
-     16.2 ★ Datasets and their hashes: arrays, iterables, mixtures, a cache
-     16.3   Splits that do not leak, by year and by region                   ⚒
-     16.4   Feeding the loop from Grain, and resuming mid-epoch
-  17 Losses, callbacks and sweeps
-     17.1 ★ Losses, callbacks and the run's history
-     17.2 ★ A sweep over the learning rate and the width
-  18 Bayesian backends
-     18.1 ★ SVI and NUTS through the loop, with NumPyro
-     18.2   NUTS from BlackJAX on the same model
-  19 Other trainers, more devices
-     19.1   One config on Keras
-     19.2   A batch over a mesh of devices
+                              VI · Training                                                 pipekit-train
+L2    verb                      16 A fit is an operator
+L3  ✓ verb         strategy        16.1 ★ The training loop: an MLP, an emulator and the artifact
+L3  ○ noun         structure       16.2 ★ Datasets and their hashes: arrays, iterables, mixtures, a cache
+L3  ○ noun                         16.3   Splits that do not leak, by year and by region                   ⚒
+L3  ✓ adverb       strategy        16.4   Feeding the loop from Grain, and resuming mid-epoch
+L2    adverb                    17 Losses, callbacks and sweeps
+L3  ○ noun         structure       17.1 ★ Losses, callbacks and the run's history
+L3  ◐ verb         strategy        17.2 ★ A sweep over the learning rate and the width
+L2    noun phrase               18 Bayesian backends
+L3  ✓ noun phrase  strategy        18.1 ★ SVI and NUTS through the loop, with NumPyro
+L3  ✓ adverb       strategy        18.2   NUTS from BlackJAX on the same model
+L2    adverb                    19 Other trainers, more devices
+L3  ✓ adverb       strategy        19.1   One config on Keras
+L3  ○ adverb       strategy        19.2   A batch over a mesh of devices
 
-VII · Learning                                                pipekit-train, pipekit-cycle
-  20 Simulate, train, swap in
-     20.1 ★ An emulator trained on simulations replaces the model in the cycle
-     20.2   The same simulations read backwards: an amortised posterior
-  21 Learning from the cycle
-     21.1 ★ The model's error, learned from thirty years of analysis increments
-     21.2   Retraining as new years arrive: a growing dataset and a moving tag
-  22 The experiment that chooses its next run
-     22.1 ★ Fit, choose, simulate, refit: a loop of experiments
-     22.2   Stopping when the answer stops changing
+                              VII · Learning                                                pipekit-train, pipekit-cycle
+L2    noun                      20 Simulate, train, swap in
+L3  ◐ noun         model           20.1 ★ An emulator trained on simulations replaces the model in the cycle
+L3  ◐ noun phrase  structure       20.2   The same simulations read backwards: an amortised posterior
+L2    verb                      21 Learning from the cycle
+L3  ○ verb         model           21.1 ★ The model's error, learned from thirty years of analysis increments
+L3  ○ verb         structure       21.2   Retraining as new years arrive: a growing dataset and a moving tag
+L2    verb                      22 The experiment that chooses its next run
+L3  ○ verb         model           22.1 ★ Fit, choose, simulate, refit: a loop of experiments
+L3  ○ adverb       model           22.2   Stopping when the answer stops changing
 
-VIII · Keep it                                                pipekit-experiment, pipekit-jax
-  23 Models stored under their hash
-     23.1 ★ Store, tag and load: the registry
-     23.2 ★ Weights by hash, the skeleton in code
-     23.3   Train, register, forecast
-  24 The record of a run
-     24.1 ★ Run, metrics, artifacts and provenance
-     24.2   Writers and trackers: JSON lines, MLflow, a fan-out
-     24.3   Steps a crash cannot corrupt
-  25 Outside orchestrators
-     25.1   Configs from Hydra, steps in Metaflow
-     25.2   Data versions with DVC, recorded in the run
+                              VIII · Keep it                                                pipekit-experiment, pipekit-jax
+L2    verb                      23 Models stored under their hash
+L3  ◐ verb         structure       23.1 ★ Store, tag and load: the registry
+L3  ◐ noun         model           23.2 ★ Weights by hash, the skeleton in code
+L3  ✓ verb         structure       23.3   Train, register, forecast
+L2    noun                      24 The record of a run
+L3  ○ noun         structure       24.1 ★ Run, metrics, artifacts and provenance
+L3  ○ adverb       strategy        24.2   Writers and trackers: JSON lines, MLflow, a fan-out
+L3  ○ adjective    structure       24.3   Steps a crash cannot corrupt
+L2    adverb                    25 Outside orchestrators
+L3  ○ adverb       strategy        25.1   Configs from Hydra, steps in Metaflow
+L3  ○ noun         structure       25.2   Data versions with DVC, recorded in the run
 
-IX · Capstones
-  26 Capstones
-     26.1 ★ The basin end to end: simulate, reanalyse, train, score, store, rerun from one hash
-     26.2   A gyre's perturbed-parameter ensemble, scored on the ladder
-     26.3 ★ An emulator benchmark: three rungs, two reanalyses, one report
+                              IX · Capstones
+L1    sentence                  26 Capstones
+L1  ○ sentence     primitive       26.1 ★ The basin end to end: simulate, reanalyse, train, score, store, rerun from one hash
+L1  ○ sentence     model           26.2   A gyre's perturbed-parameter ensemble, scored on the ladder
+L1  ○ sentence     structure       26.3 ★ An emulator benchmark: three rungs, two reanalyses, one report
 ```
 
 (ra-systems)=
@@ -217,6 +252,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 (ra-ch1)=
 ### 1 · A step is an operator
 
+**Level 2 · noun.** One step, and the pipeline it belongs to.
+
 **ELI5.** A recipe card says what to do and how much of everything to use, so anyone can make the dish again. A step of an experiment is the same: "average over every summer, using these years" is the step, and the years are what it was set up with. If each step is a card, you can line the cards up, read the whole recipe, and swap one card without touching the others.
 
 **What it is.** The first notebook writes a step as an operator: a callable whose constructor arguments are its config, which prints, compares and saves like any value. The second puts operators together, in a straight line with `Sequential`, as a graph with several inputs and outputs, and with branches that choose a step by the data. The third looks inside a running pipeline: a summary table, a diagram, a tap that fires a callback, a snapshot of each intermediate carrier and a timing of each step.
@@ -243,14 +280,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** An operator's record holds only its constructor arguments. A step that reads a global, a file whose content changes, or the clock is not described by its record, so two runs of "the same" pipeline can differ while their records agree. Anything a step depends on must be one of its arguments.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 1.1 ★ | An operator: a function with a config, a name and a record | sea temperature of one basin | `Operator`, `get_config`, `Lambda`, printing | exists, [quickstart](quickstart/quickstart-ops.md), [tour](core-tour.md) |
-| 1.2 ★ | Pipes, graphs and branches | sea temperature of one basin | `Sequential`, `Graph`, `Fanout`, `Switch`, `When` | rework, [a bigger graph](tutorials/anomaly-graph.md) |
-| 1.3 | Seeing inside a pipeline | sea temperature of one basin | `summary`, `plot`, `Tap`, `Snapshot`, `Profile`, `ShapeTrace` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1.1 ★ | An operator: a function with a config, a name and a record | noun | `Operator` (structure) | sea temperature of one basin | `Operator`, `get_config`, `Lambda`, printing | exists, [quickstart](quickstart/quickstart-ops.md), [tour](core-tour.md) |
+| 1.2 ★ | Pipes, graphs and branches | noun | `Graph` (structure) | sea temperature of one basin | `Sequential`, `Graph`, `Fanout`, `Switch`, `When` | rework, [a bigger graph](tutorials/anomaly-graph.md) |
+| 1.3 | Seeing inside a pipeline | verb | `Profile` (structure) | sea temperature of one basin | `summary`, `plot`, `Tap`, `Snapshot`, `Profile`, `ShapeTrace` | new |
 
 (ra-ch2)=
 ### 2 · The same config, the same name
+
+**Level 2 · adjective.** Named by its config, so equal steps have equal names.
 
 **ELI5.** If two cooks follow cards that say exactly the same thing, they made the same dish, and you need not taste both to know it. Give every card a fingerprint made from its words, and you can tell at a glance whether two cards match, find yesterday's dish on the shelf instead of cooking it again, and refuse a card that someone slipped in with a step you never allowed.
 
@@ -279,15 +318,17 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A hash sees only what is in the record. An operator that holds a trained model or a large array outside its config needs that state digested too, and when it is not, two different models share a hash; pipekit warns with `UnhashableStateWarning` when it can tell. The cache has a known hole of the same kind: today it keys a container of arrays by a shortened text form, so two different inputs can share an entry ([pipekit#441](https://github.com/jejjohnson/pipekit/issues/441)), and a notebook that caches dicts of arrays must key them itself until that is fixed.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 2.1 ★ | The record and its hash | sea temperature of one basin | `dumps`, `loads`, `pipeline_hash`, `fingerprints`, sorted JSON | new |
-| 2.2 ★ | Cache by hash: a rerun reads instead of computing | sea temperature of one basin | `Cache`, `DirectoryStore`, `store_scope`, hits and misses | new |
-| 2.3 | Loading a pipeline you did not write: the sandbox | sea temperature of one basin | `loads_sandboxed`, `register`, the allowlist | new |
-| 2.4 | Your own operator: the round-trip and hash tests | sea temperature of one basin | `assert_round_trip`, `assert_hash_sees`, `model_digest` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2.1 ★ | The record and its hash | noun | `pipeline_hash` (primitive) | sea temperature of one basin | `dumps`, `loads`, `pipeline_hash`, `fingerprints`, sorted JSON | new |
+| 2.2 ★ | Cache by hash: a rerun reads instead of computing | adverb | `Cache` (strategy) | sea temperature of one basin | `Cache`, `DirectoryStore`, `store_scope`, hits and misses | new |
+| 2.3 | Loading a pipeline you did not write: the sandbox | verb | `loads_sandboxed` (primitive) | sea temperature of one basin | `loads_sandboxed`, `register`, the allowlist | new |
+| 2.4 | Your own operator: the round-trip and hash tests | verb | `assert_round_trip` (primitive) | sea temperature of one basin | `assert_round_trip`, `assert_hash_sees`, `model_digest` | new |
 
 (ra-ch3)=
 ### 3 · Arrays by dim name
+
+**Level 2 · adjective.** Labelled: a step that names its dims runs on any array.
 
 **ELI5.** A table of temperatures can be stored with the months down the side and the places along the top, or the other way round, and in several kinds of computer table. A step that says "average over the months" should work whichever way round the table is and whatever kind it is. Calling the sides by name, instead of first or second, lets one step work on all of them.
 
@@ -315,11 +356,11 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A name only helps if every carrier agrees on it. One file calls the dim `time` and another `t`, or one product stores longitude from 0 to 360 and another from −180 to 180, and a step by name either fails or silently matches the wrong things. Rename dims once, at the edge where data comes in.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 3.1 ★ | Dims by name on NumPy, JAX and xarray | sea temperature of one basin | `DimArray`, `Sel`, `Reduce`, `Coarsen`, `Window`, `from_xarray` | rework, [tour](tour-array.md) |
-| 3.2 | One kernel on every carrier | sea temperature of one basin | `KernelSpec`, `KernelOp`, `elementwise`, the einx bridge | new |
-| 3.3 | NumPy or JAX, and the guard that reports a move | sea temperature of one basin | `guard`, `backend_of`, `to_backend`, `jit_report` | rework, [guards](guards.md) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3.1 ★ | Dims by name on NumPy, JAX and xarray | adjective | `DimArray` (structure) | sea temperature of one basin | `DimArray`, `Sel`, `Reduce`, `Coarsen`, `Window`, `from_xarray` | rework, [tour](tour-array.md) |
+| 3.2 | One kernel on every carrier | adjective | `KernelOp` (structure) | sea temperature of one basin | `KernelSpec`, `KernelOp`, `elementwise`, the einx bridge | new |
+| 3.3 | NumPy or JAX, and the guard that reports a move | adverb | `guard` (strategy) | sea temperature of one basin | `guard`, `backend_of`, `to_backend`, `jit_report` | rework, [guards](guards.md) |
 
 (ra-part-2)=
 ## Part II · Many runs
@@ -338,6 +379,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch4)=
 ### 4 · One input, then a thousand
+
+**Level 2 · verb.** Repeat the step over a thousand inputs.
 
 **ELI5.** Working out the average summer temperature of one stretch of sea takes a minute; doing it for a thousand stretches takes all day unless many people work at once. But if one stretch has a broken file, you don't want everyone to stop and go home. You want a list at the end: these 997 are done, these three failed, and here is why.
 
@@ -365,14 +408,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A process pool sends each item and the operator to another process, so the operator must pickle; a step that holds an open file, a lock or a lambda fails there and not on threads, which is why the map checks it first. A fold in parallel chunks equals the serial fold only when the combining step is associative: a running mean combined as a plain mean of chunk means is wrong when the chunks have different lengths.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 4.1 ★ | Map over regions with a bounded window | regions of the basin | `Map`, executors, `max_in_flight`, input order | rework, [ETL over many regions](tutorials/etl-regions.md) |
-| 4.2 ★ | Failures that do not stop the run | regions of the basin | `on_error="collect"`, `MapError`, `Retry`, `Timeout`, `Quarantine` | new |
-| 4.3 | Fold and Prefetch: forty years of files in one pass | sea temperature of one basin | `Fold`, associativity, `Prefetch`, a running climatology | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4.1 ★ | Map over regions with a bounded window | verb | `Map` (structure) | regions of the basin | `Map`, executors, `max_in_flight`, input order | rework, [ETL over many regions](tutorials/etl-regions.md) |
+| 4.2 ★ | Failures that do not stop the run | adverb | `Retry` (strategy) | regions of the basin | `on_error="collect"`, `MapError`, `Retry`, `Timeout`, `Quarantine` | new |
+| 4.3 | Fold and Prefetch: forty years of files in one pass | verb | `Fold` (structure) | sea temperature of one basin | `Fold`, associativity, `Prefetch`, a running climatology | new |
 
 (ra-ch5)=
 ### 5 · Loops that stop and resume
+
+**Level 2 · verb.** Stop the loop, and pick it up again.
 
 **ELI5.** A long job on a shared computer gets stopped: the time you booked runs out, or someone needs the machine. If the job wrote down where it was, it can start again from there tomorrow instead of from the beginning. And some jobs should stop by themselves, when the answer has stopped changing, or check on themselves every so often without being asked.
 
@@ -400,11 +445,11 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A resumable stop is only as good as the state it returns. A run whose state lives partly outside the carrier, such as a random generator that is not in the state or a file opened in append mode, resumes to a different run than the one that was stopped, and nothing fails to say so. Put every piece of state in the carrier or the carry state, and test a resume against an uninterrupted run.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 5.1 ★ | Until, Stop and a run that resumes | sea temperature of one basin | `Until`, `Stop(resumable=…, complete=…)`, resuming | new |
-| 5.2 | When a stage is due: schedules and their combinations | sea temperature of one basin | `EveryN`, `EveryInterval`, `EveryWallSeconds`, `AnyOf`, `AllOf` | new |
-| 5.3 | Deadlines and signals: a job that is killed and picks up | sea temperature of one basin | `Deadline`, `StopOnSignal`, `opened` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5.1 ★ | Until, Stop and a run that resumes | verb | `Until` (structure) | sea temperature of one basin | `Until`, `Stop(resumable=…, complete=…)`, resuming | new |
+| 5.2 | When a stage is due: schedules and their combinations | adverb | `EveryN` (strategy) | sea temperature of one basin | `EveryN`, `EveryInterval`, `EveryWallSeconds`, `AnyOf`, `AllOf` | new |
+| 5.3 | Deadlines and signals: a job that is killed and picks up | adverb | `Deadline` (strategy) | sea temperature of one basin | `Deadline`, `StopOnSignal`, `opened` | new |
 
 (ra-part-3)=
 ## Part III · Simulation
@@ -424,6 +469,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch6)=
 ### 6 · A simulation is a cycle
+
+**Level 2 · noun phrase.** A simulation, as a step and the state it threads through time.
 
 **ELI5.** The sea remembers its warm and cold patches for a few months, and the weather keeps nudging them at random. A model of that has one rule: next month's patch is a bit less warm than this month's, plus a random kick. Apply the rule a hundred times and you have a century of sea temperature. The rule is the model; applying it again and again is the run.
 
@@ -451,13 +498,15 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** The explicit step is stable only while $\lambda \Delta t < 2$, and it damps correctly only while $\lambda \Delta t$ is well below 1; a monthly step for a mixed layer that forgets in a week gives an anomaly that flips sign every month. A cycle runs whatever step it is given, so this is the model's to check, not the loop's.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 6.1 ★ | A model step as a forward model, a run as a cycle | Hasselmann's stochastic climate model | `ForwardModel`, `CallableForward`, `Cycle`, red noise | new |
-| 6.2 | Composite models and the history a run keeps | Hasselmann's stochastic climate model | `CompositeForward`, `save_history`, `history_stride` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 6.1 ★ | A model step as a forward model, a run as a cycle | noun phrase | `Cycle` (model) | Hasselmann's stochastic climate model | `ForwardModel`, `CallableForward`, `Cycle`, red noise | new |
+| 6.2 | Composite models and the history a run keeps | noun | `CompositeForward` (model) | Hasselmann's stochastic climate model | `CompositeForward`, `save_history`, `history_stride` | new |
 
 (ra-ch7)=
 ### 7 · The whole run under one jit
+
+**Level 2 · adverb.** Compiled as one scan, with a price for the gradient.
 
 **ELI5.** Asking a fast machine to do one small sum at a time wastes it; most of the time goes on handing over each sum. If you hand over the whole list of a hundred steps at once, it can plan the work and run it in one go. And if you want to know how a change at the start would change the end, the machine can work that out too, if it remembers enough of the run, or works parts of it out again.
 
@@ -485,14 +534,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** Through a chaotic model the gradient over a long run is exact and useless: it grows exponentially with the length of the run, so a gradient over a year of a turbulent ocean is dominated by noise. The Hasselmann model is damped, so its gradients behave; truncation is the usual remedy for the others, and it changes the question the gradient answers.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 7.1 ★ | ScanCycle and Rollout: n steps in one scan | Hasselmann's stochastic climate model | `ScanCycle`, `Rollout`, `run` with a history, compile time | new |
-| 7.2 ★ | Gradients through a rollout: store, checkpoint or truncate | Hasselmann's stochastic climate model | reverse mode, `checkpoint`, `truncate`, the five adjoint records | new |
-| 7.3 | JaxOperator and its contract check | Hasselmann's stochastic climate model | `JaxOperator`, pytree fields, `check_jax_operator`, `jit_report` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7.1 ★ | ScanCycle and Rollout: n steps in one scan | adverb | `ScanCycle` (model) | Hasselmann's stochastic climate model | `ScanCycle`, `Rollout`, `run` with a history, compile time | new |
+| 7.2 ★ | Gradients through a rollout: store, checkpoint or truncate | adverb | `RecursiveCheckpointAdjoint` (strategy) | Hasselmann's stochastic climate model | reverse mode, `checkpoint`, `truncate`, the five adjoint records | new |
+| 7.3 | JaxOperator and its contract check | noun | `JaxOperator` (structure) | Hasselmann's stochastic climate model | `JaxOperator`, pytree fields, `check_jax_operator`, `jit_report` | new |
 
 (ra-ch8)=
 ### 8 · Ensembles and perturbed parameters
+
+**Level 2 · noun phrase.** Many simulations at once.
 
 **ELI5.** One run of a random model is one possible history; to know what is likely you need many. You can start many runs from slightly different seas, or keep the sea and change the rule, such as how quickly it forgets. Each run is cheap alone; the trick is to run them together, and never to run the same one twice.
 
@@ -520,13 +571,15 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A vmapped ensemble shares one compiled program, so a member that needs a different number of steps or a different time step, such as one that has to step more finely, cannot be expressed; every member runs the same steps. A perturbed-parameter ensemble over a grid grows as the product of the axes, and four parameters at ten values each is already ten thousand runs.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 8.1 ★ | An ensemble of initial states, looped and vmapped | Hasselmann's stochastic climate model | `EnsembleCycle`, `EnsembleScanCycle`, spread against time | new |
-| 8.2 ★ | A perturbed-parameter ensemble: a grid, a map and a cache | Hasselmann's stochastic climate model | `ParameterGrid`, `Map`, `Cache`, a grid that grows | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8.1 ★ | An ensemble of initial states, looped and vmapped | noun phrase | `EnsembleScanCycle` (model) | Hasselmann's stochastic climate model | `EnsembleCycle`, `EnsembleScanCycle`, spread against time | new |
+| 8.2 ★ | A perturbed-parameter ensemble: a grid, a map and a cache | noun phrase | `ParameterGrid` (structure) | Hasselmann's stochastic climate model | `ParameterGrid`, `Map`, `Cache`, a grid that grows | new |
 
 (ra-ch9)=
 ### 9 · Long runs
+
+**Level 2 · adverb.** In chunks, for runs that take years.
 
 **ELI5.** A model of a whole ocean basin run for twenty years takes days, and something always goes wrong on the way: the machine is needed elsewhere, a number blows up, the disk fills. So you run it a year at a time, look at it after each year, save it every so often, and when it stops you start again from the last save. You also write the whole setup down in one file, so the run can be done again exactly.
 
@@ -553,10 +606,10 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A restart is exact only if everything the model carries is in the checkpoint. A model that keeps the previous step's tendency (Adams–Bashforth) or a random generator outside its state restarts with a small jump that a monitor will not flag, so compare a restarted run with an uninterrupted one at the same time before trusting it.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 9.1 ★ | Years in chunks: monitors, checkpoints and a restart | a wind-driven gyre | `run_chunks`, monitors, schedules, `StepStore`, restart | new, with sesmax-experiment |
-| 9.2 | A scenario as a spec file, and the command line | a wind-driven gyre | `RunSpec`, `ScenarioSpec`, YAML, the command line | new, with sesmax-experiment |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9.1 ★ | Years in chunks: monitors, checkpoints and a restart | adverb | `sesmax_experiment.run.run_chunks` (algorithm) | a wind-driven gyre | `run_chunks`, monitors, schedules, `StepStore`, restart | new, with sesmax-experiment |
+| 9.2 | A scenario as a spec file, and the command line | noun | `sesmax_experiment.sim.RunSpec` (structure) | a wind-driven gyre | `RunSpec`, `ScenarioSpec`, YAML, the command line | new, with sesmax-experiment |
 
 (ra-part-4)=
 ## Part IV · Analysis
@@ -575,6 +628,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch10)=
 ### 10 · An analysis is a graph
+
+**Level 2 · noun.** An analysis, as a graph with shared nodes.
 
 **ELI5.** To say whether this summer's sea was unusually warm, you need to know what a usual summer is, take it away from this one, and look at what is left, region by region. Each of those is a step, and some steps need two things at once, such as this summer and the usual summer. Drawing the steps as boxes with arrows between them makes the whole analysis one thing you can run, check and change.
 
@@ -602,14 +657,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A graph makes it easy to compute a statistic once and use it everywhere, including where it should not be used: a climatology computed from all years and fed to a test-year anomaly leaks the test years into the analysis. The graph records the wiring, so the leak is visible in the diagram, but nothing stops it.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 10.1 ★ | Anomalies, a climatology and a trend as one pipeline | sea temperature of one basin | `Graph`, `Input`, a node used twice | rework, [a bigger graph](tutorials/anomaly-graph.md) |
-| 10.2 | Patches in padded batches, and a scikit-learn model over named dims | sea temperature of one basin | `BatchAlong`, `Pad`, `Estimator`, `sample_dims` | exists, [padded batches](tutorials/padded-batches.md), [scikit-learn](tutorials/sklearn-named-dims.md) |
-| 10.3 | A trained model over a region, as a pipeline | sea temperature of one basin | a model operator inside a pipeline, reading and writing | exists, [run inference](tutorials/inference.md) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10.1 ★ | Anomalies, a climatology and a trend as one pipeline | noun | `Graph` (structure) | sea temperature of one basin | `Graph`, `Input`, a node used twice | rework, [a bigger graph](tutorials/anomaly-graph.md) |
+| 10.2 | Patches in padded batches, and a scikit-learn model over named dims | adverb | `BatchAlong` (structure) | sea temperature of one basin | `BatchAlong`, `Pad`, `Estimator`, `sample_dims` | exists, [padded batches](tutorials/padded-batches.md), [scikit-learn](tutorials/sklearn-named-dims.md) |
+| 10.3 | A trained model over a region, as a pipeline | verb | — | sea temperature of one basin | a model operator inside a pipeline, reading and writing | exists, [run inference](tutorials/inference.md) |
 
 (ra-ch11)=
 ### 11 · Scores you can diff
+
+**Level 2 · verb.** Score a run, and compare it with another.
 
 **ELI5.** A school report gives many marks, and each mark says what it is for: spelling, sums, drawing. Last year's report and this year's can be laid side by side, and the marks that changed stand out. A forecast's report is the same: each score says what it measures and what kind of mistake it can catch, so you can pick out the ones you care about and see what changed since the last version.
 
@@ -637,13 +694,15 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A diff compares values, not their uncertainty. Two training seeds of the same model give two reports whose diff is full of changes that mean nothing, so a diff between versions says what moved, and only a spread over seeds or a significance test says whether it moved for a reason.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 11.1 ★ | Scorers, tags and the evaluation report | sea temperature of one basin | `MetricScorer`, `Unit`, `Lens`, `Stage`, `evaluate`, `EvaluationReport` | rework, [quickstart](quickstart/quickstart-evaluate.md) |
-| 11.2 ★ | Two runs compared: filter, diff, rank and the report's hash | sea temperature of one basin | `filter`, `diff`, `rank`, `content_hash` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 11.1 ★ | Scorers, tags and the evaluation report | verb | `evaluate` (primitive) | sea temperature of one basin | `MetricScorer`, `Unit`, `Lens`, `Stage`, `evaluate`, `EvaluationReport` | rework, [quickstart](quickstart/quickstart-evaluate.md) |
+| 11.2 ★ | Two runs compared: filter, diff, rank and the report's hash | verb | `EvaluationReport` (structure) | sea temperature of one basin | `filter`, `diff`, `rank`, `content_hash` | new |
 
 (ra-ch12)=
 ### 12 · The benchmark ladder
+
+**Level 2 · verb.** Rank methods, each against the simplest truth it has.
 
 **ELI5.** To judge a clever new method, you first try the simplest one that could work, then the careful slow method that is as good as you know how to make, then the fast copy of it, and so on. Each one is checked against the one below it: the fast copy is good if it agrees with the slow careful one, not if it agrees with the truth you never have. A ladder like that tells you where on the way things went wrong.
 
@@ -670,10 +729,10 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A rung scored against the rung below inherits its errors: an emulator that copies a biased oracle perfectly scores perfectly. The known-truth reference beside the oracle catches that for the amortised rung; for the others, the ladder says how faithfully each rung imitates the one below, not whether the bottom is right.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 12.1 ★ | Tasks, rungs and the oracle: the benchmark cube | Hasselmann's stochastic climate model | `Task`, `Estimator`, `Oracle`, `Benchmark`, levels and rungs | new |
-| 12.2 | Which reference each rung is scored against | Hasselmann's stochastic climate model | `ReferenceRule`, staged and complexity axes, further references | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12.1 ★ | Tasks, rungs and the oracle: the benchmark cube | noun | `Benchmark` (model) | Hasselmann's stochastic climate model | `Task`, `Estimator`, `Oracle`, `Benchmark`, levels and rungs | new |
+| 12.2 | Which reference each rung is scored against | noun | `ReferenceRule` (strategy) | Hasselmann's stochastic climate model | `ReferenceRule`, staged and complexity axes, further references | new |
 
 (ra-part-5)=
 ## Part V · Reanalysis
@@ -692,6 +751,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch13)=
 ### 13 · Forecast, then analysis
+
+**Level 2 · verb.** Forecast, then correct.
 
 **ELI5.** A weather forecaster makes a guess for tomorrow from today, then tomorrow looks at the thermometers and corrects the guess, then makes the next guess from the corrected one. The model makes the guess; the thermometers correct it; the correction is how much to trust each. Doing this every day, again and again, keeps the model close to the real sea.
 
@@ -719,14 +780,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** Back-and-forth nudging needs a model that can run backward, and a damped model such as Hasselmann's blows up when run backward, because damping turns into growth; the cycle refuses models that ignore the sign of the time step, but a model that accepts it and is unstable backward fails at run time. An ensemble cycle with too few members and no inflation lets its spread collapse, and from then on it ignores the observations.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 13.1 ★ | A DA cycle: forward model, observation operator, analysis step | buoys and a satellite | `DACycle`, `LinearObs`, `AnalysisStep`, `DAState` | rework, [run a DA cycle](tutorials/da-cycle.md) |
-| 13.2 ★ | Ensembles, with inflation and localisation as protocols | buoys and a satellite | `EnsembleDACycle`, `EnsembleInflator`, `CovarianceLocalizer` | rework, [ensemble DA](tutorials/ensemble-da.md) |
-| 13.3 | Windows: smoothers, sliding windows and back-and-forth nudging | buoys and a satellite | `SmootherCycle`, `WindowedCycle`, `BFNCycle`, a backward model | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 13.1 ★ | A DA cycle: forward model, observation operator, analysis step | verb | `DACycle` (model) | buoys and a satellite | `DACycle`, `LinearObs`, `AnalysisStep`, `DAState` | rework, [run a DA cycle](tutorials/da-cycle.md) |
+| 13.2 ★ | Ensembles, with inflation and localisation as protocols | adverb | `EnsembleDACycle` (model) | buoys and a satellite | `EnsembleDACycle`, `EnsembleInflator`, `CovarianceLocalizer` | rework, [ensemble DA](tutorials/ensemble-da.md) |
+| 13.3 | Windows: smoothers, sliding windows and back-and-forth nudging | adverb | `SmootherCycle` (model) | buoys and a satellite | `SmootherCycle`, `WindowedCycle`, `BFNCycle`, a backward model | new |
 
 (ra-ch14)=
 ### 14 · A reanalysis production run
+
+**Level 2 · noun phrase.** Thirty years of analyses, from one frozen system.
 
 **ELI5.** A reanalysis is the best possible record of the past sea, made by running one fixed model and one fixed way of correcting it over every day of forty years, with every thermometer reading ever taken. It takes weeks to run, so it must survive stops, and people will use it for years, so it must say exactly what went into it. When a better version is made, people want to know what changed and whether it is better.
 
@@ -753,14 +816,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A reanalysis's record is frozen, but its observing system is not: buoys arrive, satellites launch and fail, and a jump in the record may come from the observations and not the sea. A cached window that is keyed on its observations reruns when an observation is corrected, but a diff of two versions' records shows step-level changes only through the nested fingerprints today; a node-by-node diff of two graphs is [pipekit#447](https://github.com/jejjohnson/pipekit/issues/447).
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 14.1 ★ | Thirty years in windows: cached, stored and restartable | buoys and a satellite | a cycle of windows, `Cache`, `StepStore`, `Deadline`, resume | new |
-| 14.2 | What was assimilated: the provenance of a reanalysis | buoys and a satellite | `provenance`, `Run`, `InferenceArtifact`, observation hashes | new |
-| 14.3 | Two versions of a reanalysis: diff the pipelines, diff the scores | buoys and a satellite | `fingerprints`, `dumps`, `EvaluationReport.diff` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 14.1 ★ | Thirty years in windows: cached, stored and restartable | noun phrase | `DACycle` (model) | buoys and a satellite | a cycle of windows, `Cache`, `StepStore`, `Deadline`, resume | new |
+| 14.2 | What was assimilated: the provenance of a reanalysis | noun | `provenance` (primitive) | buoys and a satellite | `provenance`, `Run`, `InferenceArtifact`, observation hashes | new |
+| 14.3 | Two versions of a reanalysis: diff the pipelines, diff the scores | verb | `fingerprints` (primitive) | buoys and a satellite | `fingerprints`, `dumps`, `EvaluationReport.diff` | new |
 
 (ra-ch15)=
 ### 15 · Observing-system experiments
+
+**Level 2 · verb.** Test an observing system where the truth is known.
 
 **ELI5.** Before spending millions on a new line of buoys, you want to know whether they would make the record of the sea any better. You can't measure the real sea with buoys that don't exist, but you can pretend: let a model run play the real sea, read pretend buoys from it with pretend errors, and see how close the reanalysis gets to the pretend truth with and without them. If the new buoys don't help in the pretend world, they won't help in the real one.
 
@@ -788,11 +853,11 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** An OSSE in which the same model makes the truth and the forecasts is too kind: the forecast model has no error of its own, so every observing system looks more useful than it is. The nature run must come from a different model, or at least a different resolution or set of parameters, and the synthetic observations need the errors of the real instrument, correlations included.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 15.1 ★ | A nature run, synthetic observations and a free run | buoys and a satellite | a nature run, an observing plan, a noise model, the free run | new ⚒ |
-| 15.2 | Irregular observations aligned to windows | buoys and a satellite | windows of one shape, a validity mask, the analysis time | new ⚒ |
-| 15.3 | Does a new buoy array help? The OSSE benchmark | buoys and a satellite | the impact of a system, a sweep of counts and noise, the free-run baseline | new ⚒ |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 15.1 ★ | A nature run, synthetic observations and a free run | noun | — | buoys and a satellite | a nature run, an observing plan, a noise model, the free run | new ⚒ |
+| 15.2 | Irregular observations aligned to windows | verb | — | buoys and a satellite | windows of one shape, a validity mask, the analysis time | new ⚒ |
+| 15.3 | Does a new buoy array help? The OSSE benchmark | verb | — | buoys and a satellite | the impact of a system, a sweep of counts and noise, the free-run baseline | new ⚒ |
 
 (ra-part-6)=
 ## Part VI · Training
@@ -812,6 +877,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch16)=
 ### 16 · A fit is an operator
+
+**Level 2 · verb.** Fit a model, and record what it read.
 
 **ELI5.** Teaching a model is like teaching someone to guess next month's sea temperature: you show them many examples, they guess, you tell them how wrong they were, and they adjust. When you're done you have a trained guesser, and you should also have a note of exactly which examples they saw. Without the note, nobody can tell later whether a test was fair.
 
@@ -840,15 +907,17 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A hash covers what a dataset says it reads. A dataset built on a file, a database or a catalogue query that can change under it keeps its hash while its content moves, unless the external state is folded into the hash ([pipekit#238](https://github.com/jejjohnson/pipekit/issues/238) documents how). Random splits of a space-time record leak through neighbours whatever the hashes say, which is why 16.3 splits by blocks.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 16.1 ★ | The training loop: an MLP, an emulator and the artifact | a plume from one source | `TrainingLoop`, `EquinoxModelOp`, `MSE`, `TrainingArtifact` | exists, [MLP regression](notebooks/pipekit_train_quickstart.ipynb), [train an emulator](tutorials/train-emulator.md) |
-| 16.2 ★ | Datasets and their hashes: arrays, iterables, mixtures, a cache | sea temperature of one basin | `ArrayDataset`, `IterableDataset`, `MixtureDataset`, `CachedDataset`, `content_hash` | new |
-| 16.3 | Splits that do not leak, by year and by region | sea temperature of one basin | blocked splits, a gap, statistics from training years only | new ⚒ |
-| 16.4 | Feeding the loop from Grain, and resuming mid-epoch | sea temperature of one basin | an iterable of batches, `get_state`, `set_state`, workers | exists, [Grain](tutorials/train-grain.md) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 16.1 ★ | The training loop: an MLP, an emulator and the artifact | verb | `TrainingLoop` (strategy) | a plume from one source | `TrainingLoop`, `EquinoxModelOp`, `MSE`, `TrainingArtifact` | exists, [MLP regression](notebooks/pipekit_train_quickstart.ipynb), [train an emulator](tutorials/train-emulator.md) |
+| 16.2 ★ | Datasets and their hashes: arrays, iterables, mixtures, a cache | noun | `ArrayDataset` (structure) | sea temperature of one basin | `ArrayDataset`, `IterableDataset`, `MixtureDataset`, `CachedDataset`, `content_hash` | new |
+| 16.3 | Splits that do not leak, by year and by region | noun | — | sea temperature of one basin | blocked splits, a gap, statistics from training years only | new ⚒ |
+| 16.4 | Feeding the loop from Grain, and resuming mid-epoch | adverb | `TrainingLoop` (strategy) | sea temperature of one basin | an iterable of batches, `get_state`, `set_state`, workers | exists, [Grain](tutorials/train-grain.md) |
 
 (ra-ch17)=
 ### 17 · Losses, callbacks and sweeps
+
+**Level 2 · adverb.** With another loss, other callbacks or other settings.
 
 **ELI5.** How you mark the guesses changes what the guesser learns: marking only how far off they are is different from also marking how sure they said they were. While they learn, someone checks them on a test now and then, stops the lessons when they stop improving, and keeps the best version so far. And to find the best way to teach, you try a few teaching speeds and pick the one that did best on the test.
 
@@ -876,13 +945,15 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** A sweep that ranks on the validation set and reports the winner's validation score overstates it: with enough trials one wins by luck, so the winner needs a test set that took no part in the choice. `HyperSweep` runs its trials one after another today, so a large grid is slow, and without a validation dataset it ranks on the last training batch and says so.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 17.1 ★ | Losses, callbacks and the run's history | sea temperature of one basin | `Composite`, `NLL`, `EarlyStopping`, `Checkpoint`, `History`, `JSONLWriter` | new |
-| 17.2 ★ | A sweep over the learning rate and the width | sea temperature of one basin | `HyperSweep`, `ParameterGrid`, `select_metric`, the winner's optimism | rework, [quickstart](quickstart/quickstart-train.md) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 17.1 ★ | Losses, callbacks and the run's history | noun | `Composite` (structure) | sea temperature of one basin | `Composite`, `NLL`, `EarlyStopping`, `Checkpoint`, `History`, `JSONLWriter` | new |
+| 17.2 ★ | A sweep over the learning rate and the width | verb | `HyperSweep` (strategy) | sea temperature of one basin | `HyperSweep`, `ParameterGrid`, `select_metric`, the winner's optimism | rework, [quickstart](quickstart/quickstart-train.md) |
 
 (ra-ch18)=
 ### 18 · Bayesian backends
+
+**Level 2 · noun phrase.** A posterior in place of one fitted model.
 
 **ELI5.** Sometimes you don't want one best guess of how quickly the sea forgets, but every value that fits the data, with how likely each is. Some methods find that spread quickly and roughly; others walk through the possible values carefully and take longer. Either way the question is set up once, and only the method of answering changes.
 
@@ -910,13 +981,15 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** The full-batch samplers read the whole training split at once, so a dataset too large for memory works for SVI on batches and not for NUTS. SVI with a mean-field guide underestimates the posterior's spread, so the two backends can agree on the mean and disagree on the error bars, which is the comparison the first notebook makes.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 18.1 ★ | SVI and NUTS through the loop, with NumPyro | Hasselmann's stochastic climate model | `NumpyroTask`, `numpyro-svi`, `numpyro-mcmc`, `NumpyroPredictiveOp` | exists, [SVI](notebooks/pipekit_train_numpyro_svi.ipynb), [NUTS](notebooks/pipekit_train_numpyro_mcmc.ipynb) |
-| 18.2 | NUTS from BlackJAX on the same model | Hasselmann's stochastic climate model | `BlackjaxTask`, `BlackjaxPredictiveOp`, the log-density bridge | exists, [BlackJAX](notebooks/pipekit_train_blackjax.ipynb) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 18.1 ★ | SVI and NUTS through the loop, with NumPyro | noun phrase | `NumpyroTask` (strategy) | Hasselmann's stochastic climate model | `NumpyroTask`, `numpyro-svi`, `numpyro-mcmc`, `NumpyroPredictiveOp` | exists, [SVI](notebooks/pipekit_train_numpyro_svi.ipynb), [NUTS](notebooks/pipekit_train_numpyro_mcmc.ipynb) |
+| 18.2 | NUTS from BlackJAX on the same model | adverb | `BlackjaxTask` (strategy) | Hasselmann's stochastic climate model | `BlackjaxTask`, `BlackjaxPredictiveOp`, the log-density bridge | exists, [BlackJAX](notebooks/pipekit_train_blackjax.ipynb) |
 
 (ra-ch19)=
 ### 19 · Other trainers, more devices
+
+**Level 2 · adverb.** With another trainer, or on more devices.
 
 **ELI5.** Two schools can teach the same lesson with different textbooks; the lesson and the marks should not depend on which one you went to. And when there are too many examples for one teacher, several teachers can each take a share of the examples at the same time and compare notes after every lesson.
 
@@ -941,10 +1014,10 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** Spreading a batch over devices changes nothing only when nothing in the model looks across the batch; a layer that normalises over the batch sees $B / D$ samples per device, and its statistics differ from a single device's. Whether multi-host training can be shown on one machine, rather than several local devices, is not settled.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 19.1 | One config on Keras | a plume from one source | `KerasTask`, `KerasModelOp`, the shared optimiser config | exists, [Keras](notebooks/pipekit_train_keras.ipynb) |
-| 19.2 | A batch over a mesh of devices | sea temperature of one basin | `ShardingSpec`, `shard_train_state`, a mesh | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 19.1 | One config on Keras | adverb | `KerasTask` (strategy) | a plume from one source | `KerasTask`, `KerasModelOp`, the shared optimiser config | exists, [Keras](notebooks/pipekit_train_keras.ipynb) |
+| 19.2 | A batch over a mesh of devices | adverb | `ShardingSpec` (strategy) | sea temperature of one basin | `ShardingSpec`, `shard_train_state`, a mesh | new |
 
 (ra-part-7)=
 ## Part VII · Learning
@@ -964,6 +1037,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch20)=
 ### 20 · Simulate, train, swap in
+
+**Level 2 · noun.** The model, replaced by one trained on its own runs.
 
 **ELI5.** A detailed model of the sea is slow, so you run it many times, show every run to a fast learner, and let the learner stand in for the model. If the learner is good, the daily forecast-and-correct routine runs in seconds instead of hours. The same runs, read the other way round, can teach a learner to go from what the thermometers saw straight to what the sea must have been like.
 
@@ -991,13 +1066,15 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** An emulator trained on one-step pairs is judged on one step, and in a cycle it runs many steps on its own outputs; small errors compound, and states it never saw in training appear after a few steps. A cycle with frequent observations hides this, because the analysis pulls the state back every step, so the same emulator can look good in a cycle and fail in a free run.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 20.1 ★ | An emulator trained on simulations replaces the model in the cycle | Hasselmann's stochastic climate model | `SimulationDataset`, `CachedDataset`, `NeuralForward`, `DACycle` | rework, [cycle handoff](notebooks/pipekit_train_cycle_handoff.ipynb) |
-| 20.2 | The same simulations read backwards: an amortised posterior | a plume from one source | `SimulationDataset(invert=True)`, an amortised posterior | rework, [train an emulator](tutorials/train-emulator.md) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20.1 ★ | An emulator trained on simulations replaces the model in the cycle | noun | `NeuralForward` (model) | Hasselmann's stochastic climate model | `SimulationDataset`, `CachedDataset`, `NeuralForward`, `DACycle` | rework, [cycle handoff](notebooks/pipekit_train_cycle_handoff.ipynb) |
+| 20.2 | The same simulations read backwards: an amortised posterior | noun phrase | `SimulationDataset` (structure) | a plume from one source | `SimulationDataset(invert=True)`, an amortised posterior | rework, [train an emulator](tutorials/train-emulator.md) |
 
 (ra-ch21)=
 ### 21 · Learning from the cycle
+
+**Level 2 · verb.** Learn from the corrections the cycle made.
 
 **ELI5.** Every time the forecaster corrects the guess with the thermometers, the size of the correction says how wrong the model was. Thirty years of corrections are thirty years of the model's mistakes, and if the mistakes have a pattern (always too warm in summer near the coast), a learner can learn it and fix it before the thermometers have to. As new years come in, the learner keeps learning.
 
@@ -1024,13 +1101,15 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** An increment mixes the model's error with the observations' error and the analysis's own mistakes, so a correction trained on increments also learns the analysis's habits; where the observations are sparse the increments are small and the correction learns that the model is right there. A correction learned from one era of the observing system can stop working when the observing system changes.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 21.1 ★ | The model's error, learned from thirty years of analysis increments | buoys and a satellite | increments as data, a learned correction, a corrected cycle | new |
-| 21.2 | Retraining as new years arrive: a growing dataset and a moving tag | buoys and a satellite | a growing dataset, a model per hash, a tag that moves on held-out years | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 21.1 ★ | The model's error, learned from thirty years of analysis increments | verb | `DACycle` (model) | buoys and a satellite | increments as data, a learned correction, a corrected cycle | new |
+| 21.2 | Retraining as new years arrive: a growing dataset and a moving tag | verb | `LocalModelRegistry` (structure) | buoys and a satellite | a growing dataset, a model per hash, a tag that moves on held-out years | new |
 
 (ra-ch22)=
 ### 22 · The experiment that chooses its next run
+
+**Level 2 · verb.** Choose the next run from the runs so far.
 
 **ELI5.** If each run of a model takes a day, you can't try every setting; you have to choose. After a few runs you can guess roughly how the answer depends on the setting and where you are most unsure, and run the model there next. Each new run makes the guess better, and when another run would barely change it, you stop.
 
@@ -1058,10 +1137,10 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** The loop trusts the cheap model of the score. Where that model is confidently wrong, the loop never looks there, and the answer is the best of what it chose to see; a loop seeded with too few runs, or with a length scale fitted too long, converges early on a point that is not the best.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 22.1 ★ | Fit, choose, simulate, refit: a loop of experiments | Hasselmann's stochastic climate model | `Recurrence`, a surrogate, expected improvement, `Cache` | new |
-| 22.2 | Stopping when the answer stops changing | Hasselmann's stochastic climate model | a stopping condition, resuming and replaying a loop | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 22.1 ★ | Fit, choose, simulate, refit: a loop of experiments | verb | `Recurrence` (model) | Hasselmann's stochastic climate model | `Recurrence`, a surrogate, expected improvement, `Cache` | new |
+| 22.2 | Stopping when the answer stops changing | adverb | `Recurrence` (model) | Hasselmann's stochastic climate model | a stopping condition, resuming and replaying a loop | new |
 
 (ra-part-8)=
 ## Part VIII · Keep it
@@ -1080,6 +1159,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch23)=
 ### 23 · Models stored under their hash
+
+**Level 2 · verb.** Store a model under its hash.
 
 **ELI5.** A library shelves books by a code made from their contents, so two copies of the same book get the same code and a changed book gets a new one. A label such as "best so far" is a sticker you can move from book to book. To borrow a trained model, you ask for its code or its sticker, and the library checks that what it hands you really matches the code.
 
@@ -1106,14 +1187,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** The registry checks that the weights match their hash, not that the code which loads them is the code that trained them. A skeleton whose layers were renamed or reordered but kept their shapes passes the signature check and loads the wrong weights into the wrong places; record the code's version beside the model and check it too.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 23.1 ★ | Store, tag and load: the registry | sea temperature of one basin | `LocalModelRegistry`, `tag`, `HashMismatchError` | rework, [quickstart](quickstart/quickstart-experiment.md) |
-| 23.2 ★ | Weights by hash, the skeleton in code | sea temperature of one basin | `JaxModelOp`, `from_registry`, `tree_signature` | rework, [quickstart](quickstart/quickstart-jax.md) |
-| 23.3 | Train, register, forecast | sea temperature of one basin | a fit, a registry and a forecast in one pipeline | exists, [train, register, forecast](tutorials/train-register-forecast.md) |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 23.1 ★ | Store, tag and load: the registry | verb | `LocalModelRegistry` (structure) | sea temperature of one basin | `LocalModelRegistry`, `tag`, `HashMismatchError` | rework, [quickstart](quickstart/quickstart-experiment.md) |
+| 23.2 ★ | Weights by hash, the skeleton in code | noun | `JaxModelOp` (model) | sea temperature of one basin | `JaxModelOp`, `from_registry`, `tree_signature` | rework, [quickstart](quickstart/quickstart-jax.md) |
+| 23.3 | Train, register, forecast | verb | `LocalModelRegistry` (structure) | sea temperature of one basin | a fit, a registry and a forecast in one pipeline | exists, [train, register, forecast](tutorials/train-register-forecast.md) |
 
 (ra-ch24)=
 ### 24 · The record of a run
+
+**Level 2 · noun.** The record a run leaves behind.
 
 **ELI5.** A lab notebook says what you did, with what, when and what came out, so someone else can do it again or find out why their result differs. A run of a model needs the same notebook: the settings, the numbers it printed as it went, the files it made, and exactly which version of each program it used. And if the power goes off halfway, the pages already written should still be readable.
 
@@ -1140,14 +1223,16 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** Provenance records what was installed, not what was imported: a run that imports a module from the working directory, or from a checkout installed in editable mode with uncommitted changes, records a version that is not the code that ran. The git commit and its dirty flag catch the second case only for the run's own repository.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 24.1 ★ | Run, metrics, artifacts and provenance | sea temperature of one basin | `Run`, `RunMetrics`, `RunArtifacts`, `provenance`, `reload_model` | new |
-| 24.2 | Writers and trackers: JSON lines, MLflow, a fan-out | sea temperature of one basin | `JSONLWriter`, `MLflowTracker`, `FanoutWriter`, `LogToExperiment` | new |
-| 24.3 | Steps a crash cannot corrupt | a wind-driven gyre | `StepStore`, `keep_last`, `keep_every`, partial files | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 24.1 ★ | Run, metrics, artifacts and provenance | noun | `Run` (structure) | sea temperature of one basin | `Run`, `RunMetrics`, `RunArtifacts`, `provenance`, `reload_model` | new |
+| 24.2 | Writers and trackers: JSON lines, MLflow, a fan-out | adverb | `FanoutWriter` (strategy) | sea temperature of one basin | `JSONLWriter`, `MLflowTracker`, `FanoutWriter`, `LogToExperiment` | new |
+| 24.3 | Steps a crash cannot corrupt | adjective | `StepStore` (structure) | a wind-driven gyre | `StepStore`, `keep_last`, `keep_every`, partial files | new |
 
 (ra-ch25)=
 ### 25 · Outside orchestrators
+
+**Level 2 · adverb.** Through tools outside pipekit.
 
 **ELI5.** Many teams already have a way of writing down settings, a way of running steps one after another on many machines, and a way of keeping track of which version of the data they used. A new tool should fit into those habits, not replace them. Here the same steps are handed to each of those tools, and come back the same.
 
@@ -1173,10 +1258,10 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** Each bridge needs its tool installed and configured, and DVC drives its command-line program, so a notebook that runs in CI needs a DVC repository and a remote to talk to. A Hydra override that names a class outside the sandbox's allowlist is refused on load, which is the point, but it fails late, at run time and not when the config is written.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 25.1 | Configs from Hydra, steps in Metaflow | sea temperature of one basin | `HydraConfigLoader`, `MetaflowStepAdapter`, the sandbox | new |
-| 25.2 | Data versions with DVC, recorded in the run | sea temperature of one basin | `DVCDatasetVersioning`, `record_hash_in` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 25.1 | Configs from Hydra, steps in Metaflow | adverb | `HydraConfigLoader` (strategy) | sea temperature of one basin | `HydraConfigLoader`, `MetaflowStepAdapter`, the sandbox | new |
+| 25.2 | Data versions with DVC, recorded in the run | noun | `DVCDatasetVersioning` (structure) | sea temperature of one basin | `DVCDatasetVersioning`, `record_hash_in` | new |
 
 (ra-part-9)=
 ## Part IX · Capstones
@@ -1195,6 +1280,8 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 (ra-ch26)=
 ### 26 · Capstones
+
+**Level 1 · sentence.** A whole experiment, rerun from one hash.
 
 **ELI5.** The real test of a recipe is whether someone else can cook it from the card alone. Here each whole experiment is written down as one card, cooked, thrown away, and cooked again from the card. If the two dishes are the same down to the last grain, the card says everything.
 
@@ -1221,11 +1308,11 @@ $\mathbb{E}$ is an expectation, $\langle \cdot \rangle$ a mean over cases, $\Ver
 
 **Where it breaks.** The same config gives the same numbers only on the same software and, for many computations, the same hardware: a different version of JAX, a GPU in place of a CPU, or a different number of threads in a reduction changes the last bits of a float, and a hash of the floats changes with them. The capstone reruns on the same machine and environment; across machines, compare the reports with a tolerance and the provenance side by side.
 
-| # | Tutorial | Runs on | Key concepts | Status |
-| --- | --- | --- | --- | --- |
-| 26.1 ★ | The basin end to end: simulate, reanalyse, train, score, store, rerun from one hash | sea temperature of one basin | the whole loop, a rerun, report hashes compared | new |
-| 26.2 | A gyre's perturbed-parameter ensemble, scored on the ladder | a wind-driven gyre | chunked members, `Cache`, `Benchmark` | new |
-| 26.3 ★ | An emulator benchmark: three rungs, two reanalyses, one report | sea temperature of one basin | rungs, two references, `rank` | new |
+| # | Tutorial | Role | You call | Runs on | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 26.1 ★ | The basin end to end: simulate, reanalyse, train, score, store, rerun from one hash | sentence | `pipeline_hash` (primitive) | sea temperature of one basin | the whole loop, a rerun, report hashes compared | new |
+| 26.2 | A gyre's perturbed-parameter ensemble, scored on the ladder | sentence | `Benchmark` (model) | a wind-driven gyre | chunked members, `Cache`, `Benchmark` | new |
+| 26.3 ★ | An emulator benchmark: three rungs, two reanalyses, one report | sentence | `EvaluationReport` (structure) | sea temperature of one basin | rungs, two references, `rank` | new |
 
 ## What this page leaves out
 
