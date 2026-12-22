@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/jejjohnson/pipekit/compare/pipekit-jax-v0.4.2...pipekit-jax-v0.4.3) (2026-12-22)
+
+
+### Features
+
+* **ops:** operators take an optional name, and containers name their children ([#463](https://github.com/jejjohnson/pipekit/issues/463)) ([b42d1ff](https://github.com/jejjohnson/pipekit/commit/b42d1ffa859d7a2eab7b845cc3e8933c747ed376))
+
 ## [0.4.2](https://github.com/jejjohnson/pipekit/compare/pipekit-jax-v0.4.1...pipekit-jax-v0.4.2) (2026-12-04)
 
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.4](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.4.3...pipekit-ops-v0.4.4) (2026-12-22)
+
+
+### Features
+
+* **ops:** a Keras-style summary() for any operator ([#467](https://github.com/jejjohnson/pipekit/issues/467)) ([c96b32e](https://github.com/jejjohnson/pipekit/commit/c96b32eec83b10e56c1d1eab4634c334af0240ad))
+* **ops:** an HTML notebook view for operators (_repr_html_) ([#469](https://github.com/jejjohnson/pipekit/issues/469)) ([e998891](https://github.com/jejjohnson/pipekit/commit/e998891ffcdc5f9bb23c8ad9ecbab60138c5a73c))
+* **ops:** changed-only repr, _repr_pretty_ and card() ([#468](https://github.com/jejjohnson/pipekit/issues/468)) ([223d704](https://github.com/jejjohnson/pipekit/commit/223d704ded86ecf5c5399bd6d160fe371a2d87d3))
+* **ops:** fitted_state(), the learned attributes of an operator ([#464](https://github.com/jejjohnson/pipekit/issues/464)) ([e7db949](https://github.com/jejjohnson/pipekit/commit/e7db9492dda750fac4e195fdc98f6e48038d5995))
+* **ops:** inspect(op, signature), a JSON-able record of an operator tree ([#466](https://github.com/jejjohnson/pipekit/issues/466)) ([d2c82ad](https://github.com/jejjohnson/pipekit/commit/d2c82ad3bb451055ce2b6f1156cb00394a9d55c0))
+* **ops:** operators take an optional name, and containers name their children ([#463](https://github.com/jejjohnson/pipekit/issues/463)) ([b42d1ff](https://github.com/jejjohnson/pipekit/commit/b42d1ffa859d7a2eab7b845cc3e8933c747ed376))
+* **ops:** plot(), a diagram from the inspection record ([#470](https://github.com/jejjohnson/pipekit/issues/470)) ([ebf8115](https://github.com/jejjohnson/pipekit/commit/ebf811544c558539f2d21a911a92013e64e85bbc))
+* **ops:** signature carries the carrier kind and display extras ([#465](https://github.com/jejjohnson/pipekit/issues/465)) ([dcc529d](https://github.com/jejjohnson/pipekit/commit/dcc529df8a0832d3623a126a7a53f4c7de98698f))
+
+
+### Bug Fixes
+
+* **ops:** key arrays inside containers by content in Cache ([#475](https://github.com/jejjohnson/pipekit/issues/475)) ([a075400](https://github.com/jejjohnson/pipekit/commit/a075400ae5f32a285504a99dedc059b5acc3cdcf)), refs [#441](https://github.com/jejjohnson/pipekit/issues/441)
+
 ## [0.4.3](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.4.2...pipekit-ops-v0.4.3) (2026-12-11)
 
 
