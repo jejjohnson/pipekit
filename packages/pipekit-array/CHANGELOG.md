@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.7](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.6...pipekit-array-v0.3.7) (2026-12-24)
+
+
+### Features
+
+* **pipekit-array:** add check_positive and check_count ([#480](https://github.com/jejjohnson/pipekit/issues/480)) ([18c08b7](https://github.com/jejjohnson/pipekit/commit/18c08b7be904bf8033c120397b72dff4c251a1ff)), refs [#296](https://github.com/jejjohnson/pipekit/issues/296)
+
 ## [0.3.6](https://github.com/jejjohnson/pipekit/compare/pipekit-array-v0.3.5...pipekit-array-v0.3.6) (2026-12-22)
 
 
