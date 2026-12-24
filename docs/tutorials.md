@@ -1325,6 +1325,11 @@ Some subjects are close to this one and are taught elsewhere, or not yet.
 - A cache keyed by blocks of a graph and shared across runs ([pipekit#448](https://github.com/jejjohnson/pipekit/issues/448)), stable node ids and graph diffs ([pipekit#447](https://github.com/jejjohnson/pipekit/issues/447)), and model references in saved pipelines ([pipekit#451](https://github.com/jejjohnson/pipekit/issues/451)) are open features; the notebooks use today's cache, fingerprints and registry instead.
 - Running on a cluster or in the cloud (schedulers, containers, object stores at scale) is left to the orchestrators of chapter 25 and to each team's infrastructure.
 
+(ra-sidebar)=
+## Written pages in the sidebar
+
+The sidebar follows these contents: every written tutorial sits under the part and chapter it covers, with the number of its row, and a chapter without a page yet is only listed here. A page that covers several rows is in the sidebar once. The quickstarts and guides stay with their packages, and the tutorials that belong to no chapter are under "Examples outside the series".
+
 (ra-build-list)=
 ## What has to be built first
 

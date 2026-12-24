@@ -26,4 +26,4 @@ Notebooks in `docs/` may be stored as `.ipynb` files or as `jupytext`-paired `.p
 
 Example notebooks live in `docs/notebooks/` as executed `.ipynb` files: write the source in jupytext percent format, convert and execute it, commit the `.ipynb` with its outputs and delete the `.py`. mystmd renders the committed outputs without running them. Figures render inline with `plt.show()`; don't use `savefig` or commit PNG files. The full standards are in [`.github/instructions/docs-examples.instructions.md`](../../.github/instructions/docs-examples.instructions.md).
 
-List a new notebook in the `toc` of `docs/myst.yml`.
+List a new notebook in the `toc` of `docs/myst.yml` under the part and chapter it covers in `docs/tutorials.md`, with the row's number in its `title`.

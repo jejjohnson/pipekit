@@ -55,12 +55,80 @@ project:
           title: Concepts
         - file: protocols.md
           title: Protocols
-        - file: tutorials/train-register-forecast.md
-          title: Train, register, forecast
-    - title: Tutorial series
+    # Follows the parts, chapters and numbers of `tutorials.md`. A new page goes
+    # under its chapter there; a chapter without a page yet is only on that page.
+    - title: "Tutorials: Run it again"
       children:
         - file: tutorials.md
-          title: Run it again
+          title: "Contents: the whole plan"
+        - title: II · Many runs
+          children:
+            - title: "4 · One input, then a thousand"
+              children:
+                - file: tutorials/etl-regions.md
+                  title: "4.1 ETL over many regions"
+        - title: IV · Analysis
+          children:
+            - title: "10 · An analysis is a graph"
+              children:
+                - file: tutorials/anomaly-graph.md
+                  title: "10.1 Build a bigger graph"
+                - file: tutorials/padded-batches.md
+                  title: "10.2 Patch inference in padded batches"
+                - file: tutorials/sklearn-named-dims.md
+                  title: "10.2 A scikit-learn model over named dims"
+                - file: tutorials/inference.md
+                  title: "10.3 Run inference"
+        - title: V · Reanalysis
+          children:
+            - title: "13 · Forecast, then analysis"
+              children:
+                - file: tutorials/da-cycle.md
+                  title: "13.1 Run a DA cycle"
+                - file: tutorials/ensemble-da.md
+                  title: "13.2 Ensemble data assimilation"
+        - title: VI · Training
+          children:
+            - title: "16 · A fit is an operator"
+              children:
+                - file: notebooks/pipekit_train_quickstart.ipynb
+                  title: "16.1 MLP regression"
+                - file: tutorials/train-emulator.md
+                  title: "16.1 Train an emulator"
+                - file: tutorials/train-grain.md
+                  title: "16.4 Feed it from a Grain pipeline"
+            - title: "18 · Bayesian backends"
+              children:
+                - file: notebooks/pipekit_train_numpyro_svi.ipynb
+                  title: "18.1 NumPyro SVI"
+                - file: notebooks/pipekit_train_numpyro_mcmc.ipynb
+                  title: "18.1 NumPyro NUTS"
+                - file: notebooks/pipekit_train_blackjax.ipynb
+                  title: "18.2 BlackJAX NUTS"
+            - title: "19 · Other trainers, more devices"
+              children:
+                - file: notebooks/pipekit_train_keras.ipynb
+                  title: "19.1 Keras backend"
+        - title: VII · Learning
+          children:
+            - title: "20 · Simulate, train, swap in"
+              children:
+                - file: notebooks/pipekit_train_cycle_handoff.ipynb
+                  title: "20.1 Cycle handoff"
+        - title: VIII · Keep it
+          children:
+            - title: "23 · Models stored under their hash"
+              children:
+                - file: tutorials/train-register-forecast.md
+                  title: "23.3 Train, register, forecast"
+        - title: Examples outside the series
+          children:
+            - file: notebooks/pipekit_train_scipy_batches.ipynb
+              title: Prepare batches with SciPy
+            - file: notebooks/pipekit_train_scipy_kriging.ipynb
+              title: Learn in JAX, fill with SciPy
+            - file: tutorials/pipekit-under-jit.md
+              title: Pipelines under jit
     - title: Operators (pipekit-ops)
       children:
         - file: quickstart/quickstart-ops.md
@@ -75,14 +143,6 @@ project:
               title: Guards
             - file: background/toolz.md
               title: "Background: toolz"
-        - title: Tutorials
-          children:
-            - file: tutorials/anomaly-graph.md
-              title: Build a bigger graph
-            - file: tutorials/etl-regions.md
-              title: ETL over many regions
-            - file: tutorials/inference.md
-              title: Run inference
         - title: Design
           children:
             - file: design-ops/README.md
@@ -115,12 +175,6 @@ project:
               title: Writing a library on pipekit-array
             - file: background/array-api.md
               title: "Background: the array API standard"
-        - title: Tutorials
-          children:
-            - file: tutorials/padded-batches.md
-              title: Patch inference in padded batches
-            - file: tutorials/sklearn-named-dims.md
-              title: A scikit-learn model over named dims
         - title: Design
           children:
             - file: design-array/README.md
@@ -149,40 +203,10 @@ project:
       children:
         - file: quickstart/quickstart-cycle.md
           title: Quickstart
-        - title: Tutorials
-          children:
-            - file: tutorials/da-cycle.md
-              title: Run a DA cycle
-            - file: tutorials/ensemble-da.md
-              title: Ensemble data assimilation
     - title: Training (pipekit-train)
       children:
         - file: quickstart/quickstart-train.md
           title: Quickstart
-        - title: Tutorials
-          children:
-            - file: tutorials/train-emulator.md
-              title: Train an emulator
-            - file: tutorials/train-grain.md
-              title: Feed it from a Grain pipeline
-        - title: Notebooks
-          children:
-            - file: notebooks/pipekit_train_quickstart.ipynb
-              title: MLP regression
-            - file: notebooks/pipekit_train_scipy_batches.ipynb
-              title: Prepare batches with SciPy
-            - file: notebooks/pipekit_train_scipy_kriging.ipynb
-              title: Learn in JAX, fill with SciPy
-            - file: notebooks/pipekit_train_cycle_handoff.ipynb
-              title: Cycle handoff
-            - file: notebooks/pipekit_train_numpyro_svi.ipynb
-              title: NumPyro SVI
-            - file: notebooks/pipekit_train_numpyro_mcmc.ipynb
-              title: NumPyro NUTS
-            - file: notebooks/pipekit_train_blackjax.ipynb
-              title: BlackJAX NUTS
-            - file: notebooks/pipekit_train_keras.ipynb
-              title: Keras backend
         - title: Design
           children:
             - file: design-train/README.md
@@ -243,10 +267,6 @@ project:
       children:
         - file: quickstart/quickstart-jax.md
           title: Quickstart
-        - title: Tutorials
-          children:
-            - file: tutorials/pipekit-under-jit.md
-              title: Pipelines under jit
     - title: Project
       children:
         - file: contributing.md
