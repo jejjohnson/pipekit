@@ -213,13 +213,20 @@ class Operator(ConfigMixin):
 
         ``Identity(name="skip")`` reaches ``object.__init__``, which ignores
         its arguments because ``__new__`` is overridden; the name is set
-        here. Every other operator takes ``name=`` in its wrapped
-        ``__init__`` (see `__init_subclass__`).
+        here, and any other argument is refused, as Python does for a class
+        without a constructor. Every other operator takes ``name=`` in its
+        wrapped ``__init__`` (see `__init_subclass__`).
+
+        Raises:
+            TypeError: If an operator with no constructor is given an
+                argument other than ``name``.
         """
         op = super().__new__(cls)
-        name = kwargs.get("name")
-        if name is not None and cls.__init__ is object.__init__:
-            _set_name(op, name)
+        if cls.__init__ is object.__init__:
+            if args or kwargs.keys() - {"name"}:
+                raise TypeError(f"{cls.__name__}() takes no arguments except name=")
+            if kwargs.get("name") is not None:
+                _set_name(op, kwargs["name"])
         return op
 
     def __init_subclass__(cls, **kwargs: Any) -> None:

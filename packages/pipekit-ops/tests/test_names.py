@@ -53,6 +53,13 @@ def test_without_a_name_or_key_an_operator_is_named_after_its_class() -> None:
     assert Identity(name="skip").name == "skip"
 
 
+def test_an_operator_without_a_constructor_refuses_other_arguments() -> None:
+    with pytest.raises(TypeError, match=r"Add\(\) takes no arguments"):
+        Add(scale=2.0)  # ty: ignore[unknown-argument]
+    with pytest.raises(TypeError, match=r"Add\(\) takes no arguments"):
+        Add(2.0)  # ty: ignore[too-many-positional-arguments]
+
+
 @pytest.mark.parametrize(
     ("cls", "expected"),
     [
