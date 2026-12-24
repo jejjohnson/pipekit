@@ -13,7 +13,12 @@ pytest.importorskip("array_api_compat")
 strict = pytest.importorskip("array_api_strict")
 
 import numpy as np
-from pipekit_array.arrays import check_values, require_floating
+from pipekit_array.arrays import (
+    check_count,
+    check_positive,
+    check_values,
+    require_floating,
+)
 from pipekit_ops import BackendError
 
 
@@ -159,3 +164,65 @@ def test_a_tensor_that_needs_a_gradient() -> None:
     require_floating(x, "x")
     with pytest.raises(ValueError, match=r"got array\(\[ 1\., -2\.\]"):
         positive(x, torch)
+
+
+def test_check_positive_returns_what_is_in_range() -> None:
+    for x, _ in arrays([1.0, 2.0]):
+        assert check_positive(x, "x") is x
+    for x, _ in arrays([0.0, 2.0]):
+        assert check_positive(x, "x", allow_zero=True) is x
+    for x, _ in arrays([1, 2]):
+        assert check_positive(x, "x") is x
+    pair = (1.0, 2.0)
+    assert check_positive(pair, "x") is pair
+
+
+@pytest.mark.parametrize("value", [0.0, -1.0, float("nan")])
+def test_check_positive_refuses_the_rest(value) -> None:
+    for x, _ in arrays([1.0, value]):
+        with pytest.raises(LibraryError, match="'x' must be > 0"):
+            check_positive(x, "x", error=LibraryError)
+    with pytest.raises(ValueError, match="'x' must be > 0"):
+        check_positive((1.0, value), "x")
+
+
+@pytest.mark.parametrize("value", [-1.0, float("nan")])
+def test_check_positive_that_allows_zero_refuses_the_rest(value) -> None:
+    with pytest.raises(ValueError, match="'x' must be ≥ 0"):
+        check_positive(value, "x", allow_zero=True)
+
+
+@needs_equinox
+@pytest.mark.parametrize("hold", [lambda x: x, lambda x: (x, 1.0)])
+def test_check_positive_raises_under_jit_when_the_code_runs(hold) -> None:
+    import jax
+    import jax.numpy as jnp
+
+    compiled = jax.jit(lambda x: check_positive(hold(x), "x"))
+    assert jax.tree.leaves(compiled(jnp.asarray(2.0)))[0] == 2.0
+    with pytest.raises(Exception, match="'x' must be > 0"):
+        jax.block_until_ready(compiled(jnp.asarray(-1.0)))
+
+
+def test_check_count_returns_a_python_int() -> None:
+    for value in (3, np.int64(3)):
+        count = check_count(value, "n")
+        assert count == 3
+        assert type(count) is int
+    assert check_count(0, "n", minimum=0) == 0
+
+
+@pytest.mark.parametrize("value", [True, np.True_, 0, 2.0, "3", None])
+def test_check_count_refuses_the_rest(value) -> None:
+    with pytest.raises(LibraryError, match="'n' must be an integer ≥ 1"):
+        check_count(value, "n", error=LibraryError)
+    with pytest.raises(ValueError, match="≥ 4, got 3"):
+        check_count(3, "n", minimum=4)
+
+
+@needs_jax
+def test_check_count_refuses_a_tracer() -> None:
+    import jax
+
+    with pytest.raises(ValueError, match="'n' must be an integer"):
+        jax.jit(lambda n: check_count(n, "n"))(3)

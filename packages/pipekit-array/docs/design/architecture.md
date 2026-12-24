@@ -139,7 +139,7 @@ src/pipekit_array/
 │   ├── _numerics.py     divide_or_nan, the safe roots, stand_in
 │   ├── _indexing.py     set_at, add_at, multiply_at, pad
 │   ├── _transforms.py   vmap, scan, stop_gradient, optimization_barrier
-│   ├── _checks.py       check_values, require_floating
+│   ├── _checks.py       check_values, check_positive, check_count, require_floating
 │   ├── _reductions.py   weighted_sum, weighted_mean, Groups
 │   └── _records.py      register_record
 ├── named/            # functions of carriers with dimension names
