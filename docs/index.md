@@ -103,7 +103,7 @@ The 10-minute mental model. What's an `Operator`? Why carrier-agnostic? How does
 :::{card} Train, register, forecast
 :link: tutorials/train-register-forecast.md
 
-One worked example across the packages: clean an archive, train an emulator, store it in a registry, and run it as a cycle's forward model. The other tutorials sit with their package in the sidebar.
+One worked example across the packages: clean an archive, train an emulator, store it in a registry, and run it as a cycle's forward model. The other tutorials are in the sidebar by part and chapter.
 :::
 
 :::{card} Installation
