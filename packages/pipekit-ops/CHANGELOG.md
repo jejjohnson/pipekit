@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.5](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.4.4...pipekit-ops-v0.4.5) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ops:** refuse arguments to an operator without a constructor ([#487](https://github.com/jejjohnson/pipekit/issues/487)) ([21d9e4c](https://github.com/jejjohnson/pipekit/commit/21d9e4cfe5332acd18ae0bf2151a818e3a1208da))
+
 ## [0.4.4](https://github.com/jejjohnson/pipekit/compare/pipekit-ops-v0.4.3...pipekit-ops-v0.4.4) (2026-12-22)
 
 
