@@ -217,3 +217,5 @@ if __name__ == "__main__":
 ```
 
 The workers start by importing the main module again, so in a script put the training under `if __name__ == "__main__":`, as above, and keep the pipeline's functions at module level, where the workers can find them.
+
+If the work before the batch is SciPy or NumPy code that you already have as pipekit operators, you can run it ahead of the training without Grain: see [Prepare batches with SciPy](../notebooks/pipekit_train_scipy_batches.ipynb).

@@ -169,6 +169,8 @@ project:
           children:
             - file: notebooks/pipekit_train_quickstart.ipynb
               title: MLP regression
+            - file: notebooks/pipekit_train_scipy_batches.ipynb
+              title: Prepare batches with SciPy
             - file: notebooks/pipekit_train_cycle_handoff.ipynb
               title: Cycle handoff
             - file: notebooks/pipekit_train_numpyro_svi.ipynb
