@@ -619,6 +619,30 @@ def test_cached_dataset_invalidate_re_materialises(tmp_path):
     assert not cached._materialised()
 
 
+def test_cached_dataset_rebuilds_a_cache_that_stopped_halfway(tmp_path, monkeypatch):
+    pytest.importorskip("zarr")
+    sim = SimulationDataset(
+        forward_model=_MockForward(), prior=_MockPrior(dim=3), n_samples=10
+    )
+    real_getitem = SimulationDataset.__getitem__
+
+    def stop_at_row_3(self, idx):
+        if idx == 3:
+            raise RuntimeError("killed")
+        return real_getitem(self, idx)
+
+    monkeypatch.setattr(SimulationDataset, "__getitem__", stop_at_row_3)
+    with pytest.raises(RuntimeError, match="killed"):
+        list(CachedDataset(source=sim, cache_dir=str(tmp_path)))
+    monkeypatch.undo()
+
+    # the rerun reads the source, not the rows that were never written
+    rerun = CachedDataset(source=sim, cache_dir=str(tmp_path))
+    for i, (x, y) in enumerate(rerun):
+        np.testing.assert_array_equal(np.asarray(x), np.asarray(sim[i][0]))
+        np.testing.assert_array_equal(np.asarray(y), np.asarray(sim[i][1]))
+
+
 def _count_store_opens(monkeypatch) -> list[str]:
     zarr = pytest.importorskip("zarr")
     opens: list[str] = []

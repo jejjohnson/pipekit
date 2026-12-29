@@ -101,6 +101,17 @@ def test_early_stopping_silently_skips_when_metric_missing():
     assert cb.best is None
 
 
+def test_early_stopping_never_takes_a_nan_as_the_best():
+    cb = EarlyStopping(metric="val_loss", patience=2, restore_best=True)
+    for name, value in [("bad", float("nan")), ("good", 1.0), ("better", 0.5)]:
+        cb.on_eval_end(None, _FakeState(model=name), {"val_loss": value})
+    assert cb.best == 0.5 and cb.best_model == "better" and cb.wait == 0
+
+    cb.on_eval_end(None, _FakeState(model="nan"), {"val_loss": float("nan")})
+    cb.on_eval_end(None, _FakeState(model="nan"), {"val_loss": float("nan")})
+    assert cb.should_stop and cb.best_model == "better"
+
+
 def test_early_stopping_reset_clears_state():
     cb = EarlyStopping(metric="loss", patience=1)
     state = _FakeState()

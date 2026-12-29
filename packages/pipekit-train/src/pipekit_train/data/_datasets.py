@@ -891,7 +891,7 @@ class CachedDataset(TrainingDataset):
         return cast(Any, zarr.open(path, mode=mode))
 
     def _materialised(self) -> bool:
-        """Check whether the cache has already been written."""
+        """Check whether the cache has already been written to the end."""
         try:
             import zarr  # noqa: F401  # ty: ignore[unresolved-import]
         except ImportError:
@@ -900,7 +900,9 @@ class CachedDataset(TrainingDataset):
             root = self._open_zarr_root(mode="r")
         except (FileNotFoundError, KeyError, ValueError):
             return False
-        return "x" in root and "y" in root
+        # set last by `_materialise`: a build that stopped halfway leaves full-size
+        # arrays with zeros in the unwritten rows
+        return bool(root.attrs.get("complete", False))
 
     def _materialise(self) -> None:
         """Write the source into the zarr cache (first epoch).
@@ -941,6 +943,7 @@ class CachedDataset(TrainingDataset):
             xi, yi = source[i]
             x_arr[i] = np.asarray(xi)
             y_arr[i] = np.asarray(yi)
+        root.attrs["complete"] = True
 
     def _open_cache(self) -> tuple[Any, Any]:
         root = self._open_zarr_root(mode="r")

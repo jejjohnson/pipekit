@@ -121,7 +121,9 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
     state = TrainState.create(
         eqx_module, optimizer, sharding=sharding, trainable=trainable
     )
-    rng = jax.random.key(loop.seed)
+    # Keys follow from the step number, so a resumed run draws what an
+    # uninterrupted one would.
+    train_key, eval_key = jax.random.split(jax.random.key(loop.seed))
 
     # --- Checkpoint manager (if a directory is set) --------------------
     mngr: ocp.CheckpointManager | None = None
@@ -187,7 +189,7 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
         # the loop condition matches the guard that built it.
         while int(state.step) < loop.max_steps:
             assert train_iter is not None  # see iterator-build guard above
-            rng, step_key = jax.random.split(rng)
+            step_key = jax.random.fold_in(train_key, int(state.step))
             batch = train_iter.next_batch()
             state, metrics = train_step(
                 state, batch, step_key, task, optimizer, trainable
@@ -214,9 +216,12 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
                 and step > 0
                 and step % loop.eval_every_n_steps == 0
             ):
-                rng, eval_key = jax.random.split(rng)
                 last_eval_metrics = _evaluate(
-                    state.model, loop.val_dataset, loop.batch_size, task, eval_key
+                    state.model,
+                    loop.val_dataset,
+                    loop.batch_size,
+                    task,
+                    jax.random.fold_in(eval_key, step),
                 )
                 _dispatch(loop.callbacks, "on_eval_end", loop, carry, last_eval_metrics)
 
@@ -251,9 +256,12 @@ def run(loop: TrainingLoop) -> tuple[Operator, dict[str, Any]]:
             loop.val_dataset is not None
             and int(state.step) % loop.eval_every_n_steps != 0
         ):
-            rng, eval_key = jax.random.split(rng)
             last_eval_metrics = _evaluate(
-                state.model, loop.val_dataset, loop.batch_size, task, eval_key
+                state.model,
+                loop.val_dataset,
+                loop.batch_size,
+                task,
+                jax.random.fold_in(eval_key, int(state.step)),
             )
             carry = _carry_state(state, loop, last_metrics)
             _dispatch(loop.callbacks, "on_eval_end", loop, carry, last_eval_metrics)

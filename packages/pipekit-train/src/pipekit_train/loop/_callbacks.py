@@ -13,6 +13,7 @@ contradicts the design's optional-hook model. Adapters dispatch via
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol
@@ -103,7 +104,8 @@ class EarlyStopping(Operator):
         patience: Number of consecutive evals without improvement
             before signalling stop.
         mode: ``"min"`` for losses, ``"max"`` for accuracies.
-        min_delta: Minimum change to count as improvement.
+        min_delta: Minimum change to count as improvement. A NaN metric is
+            never one.
         restore_best: Keep the model of the best evaluation and have the
             backend return it in place of the last one, as Keras's
             ``restore_best_weights`` does (ADR D27). The Equinox backend
@@ -159,6 +161,8 @@ class EarlyStopping(Operator):
         self.best_model: Any = None
 
     def _is_improvement(self, value: float) -> bool:
+        if math.isnan(value):
+            return False
         if self.best is None:
             return True
         if self.mode == "min":
