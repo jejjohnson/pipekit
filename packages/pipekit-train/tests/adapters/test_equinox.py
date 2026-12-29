@@ -892,6 +892,41 @@ def test_an_indexable_run_resumes_to_the_uninterrupted_weights(tmp_path):
         np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
 
 
+class _Dropout:
+    """A task that draws a mask from the step's key."""
+
+    def loss_fn(self, model: Any, batch: Any, key: jax.Array) -> Any:
+        x, y = batch
+        x = eqx.nn.Dropout(0.5)(x, key=key)
+        loss = jnp.mean((jax.vmap(model)(x) - y) ** 2)
+        return loss, {"loss": loss}
+
+
+def test_a_resumed_run_draws_the_keys_of_the_uninterrupted_one(tmp_path):
+    """With dropout, 6 steps at once equal 3, a checkpoint, and 3 more."""
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(-1.0, 1.0, size=(32, 4)).astype(np.float32)
+    pairs = list(zip(xs, xs[:, :1], strict=True))
+
+    def run(max_steps: int, directory: Any) -> Any:
+        trained, _ = TrainingLoop(
+            model_op=EquinoxModelOp(eqx.nn.Linear(4, 1, key=jax.random.key(0))),
+            dataset=_NoRows(pairs),
+            task=_Dropout(),
+            optimizer_config={"name": "sgd", "learning_rate": 0.1},
+            max_steps=max_steps,
+            batch_size=8,
+            backend="equinox",
+            checkpoint_dir=directory,
+            eval_every_n_steps=3,
+        ).run()
+        return np.asarray(trained.module.weight)
+
+    uninterrupted = run(6, None)
+    run(3, str(tmp_path))
+    np.testing.assert_array_equal(run(6, str(tmp_path)), uninterrupted)
+
+
 def test_batch_source_indexable_get_state_is_dict():
     """BatchSource over an indexable dataset returns its position as a
     dict from get_state() and round-trips through set_state()."""
