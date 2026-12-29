@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.5.1...pipekit-train-v0.5.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **train:** rebuild half-written caches, keep keys on resume, skip nan scores ([#491](https://github.com/jejjohnson/pipekit/issues/491)) ([52be752](https://github.com/jejjohnson/pipekit/commit/52be75227bf2a5042b515452e8036dd35f4da96a))
+
 ## [0.5.1](https://github.com/jejjohnson/pipekit/compare/pipekit-train-v0.5.0...pipekit-train-v0.5.1) (2026-12-22)
 
 
